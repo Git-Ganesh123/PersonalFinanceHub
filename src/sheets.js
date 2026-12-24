@@ -3,7 +3,7 @@
 import * as p from "./portfolio.js";
 import * as live from "./live.js";
 import { CURRENCY } from "./config.js";
-import { $, el, icons, segments } from "./dom.js";
+import { $, el, icons, segments, calm } from "./dom.js";
 import { chart } from "./chart.js";
 import { formatMoney, formatPrice, formatUnits, formatDay, formatTime, formatPercent, formatPriceChange } from "./format.js";
 import { now, shown, finish, unitWord, tone } from "./app.js";
@@ -28,6 +28,22 @@ sheet.addEventListener("click", (event) => {
   // A press on the dialog itself but above its box is a press on the backdrop.
   if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) sheet.close();
 });
+
+/** Swaps part of the sheet, easing between the two heights so its controls don't jump. */
+let resizing = null;
+function resize(change) {
+  const from = sheet.offsetHeight;
+  resizing?.cancel();
+  change();
+  const to = sheet.offsetHeight;
+  // Arrow keys move through the choices quickly, so those switch at once.
+  if (from === to || calm() || document.activeElement?.matches(":focus-visible")) return;
+  sheet.classList.add("resizing");
+  const run = sheet.animate([{ height: `${from}px` }, { height: `${to}px` }],
+    { duration: 250, easing: "cubic-bezier(0.77, 0, 0.175, 1)" });
+  resizing = run;
+  run.onfinish = run.oncancel = () => { if (resizing === run) sheet.classList.remove("resizing"); };
+}
 
 /* Fields */
 
@@ -158,7 +174,7 @@ function companyField(kind, onpick) {
       status.textContent = `${live.explain(error)} You can still add it.`;
     }
     list.replaceChildren(...matches.map((m, i) =>
-      el("li", { role: "option", id: `${list.id}-${i}`, "aria-selected": "false",
+      el("li", { role: "option", title: m.name, id: `${list.id}-${i}`, "aria-selected": "false",
         onpointerdown: (event) => event.preventDefault(), onclick: () => pick(m) },
         el("span", { class: "name" }, m.name), el("span", { class: "note" }, m.symbol))));
     active = -1;
@@ -201,7 +217,7 @@ export function addSheet(kind = "share", options = {}) {
   const forms = { share: () => holdingForm("share"), etf: () => holdingForm("etf"), deposit: depositForm };
   const kinds = el("div", { class: "kinds" });
   segments(kinds, "Type", [["share", "Share"], ["etf", "ETF"], ["deposit", "Term deposit"]], kind,
-    (id) => body.replaceChildren(forms[id]()));
+    (id) => resize(() => body.replaceChildren(forms[id]())));
   body.append(forms[kind]());
   showSheet("Add an investment", null, [kinds, body], { ...options, focus: body.querySelector("input") });
 }
@@ -243,7 +259,7 @@ function holdingForm(kind) {
   const cost = el("b", {}, formatMoney(0));
 
   function setCurrency(currency) {
-    price.caption.textContent = currency && currency !== CURRENCY ? `Price you paid each (${currency})` : "Price you paid each";
+    price.caption.textContent = currency && currency !== CURRENCY ? `Price each (${currency})` : "Price you paid each";
   }
   function update() {
     cost.textContent = formatMoney(p.purchaseCost(units.peek() ?? 0, price.peek() ?? 0, quote?.fx));

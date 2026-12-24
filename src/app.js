@@ -75,12 +75,20 @@ function render() {
   const dark = isDark();
   setIcon($("theme"), dark ? icons.sun() : icons.moon(), dark ? "Use light mode" : "Use dark mode");
 
+  const first = kinds.length > 0 && document.querySelector(".empty");
   const focused = document.activeElement?.dataset?.focus;
   glide($("cells"), () =>
     $("cells").replaceChildren(...(kinds.length ? kinds.map((k) => cell(k, totals[k.id])) : [empty()])));
   if (focused) document.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
 
   renderMenu(kinds);
+  // The first investment ever added brings the menu with it.
+  if (first) [...$("cells").children, $("menu"), $("add")].forEach((node) => arrive(node));
+}
+
+function arrive(node, delay = 0) {
+  const from = calm() ? { opacity: 0 } : { opacity: 0, transform: "translateY(8px)" };
+  node.animate([from, {}], { duration: 300, delay, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "backwards" });
 }
 
 export const tone = (n) => (n > 0 ? "up" : n < 0 ? "down" : "");
@@ -148,9 +156,10 @@ function depositRow(d) {
 
 /** Closes the sheet, opens the group the change belongs to, and makes the change. */
 export async function finish(change, message, kind) {
-  if (kind) view = kind;
   $("sheet").close();
-  if (await commit(change, message)) show(view);
+  if (!(await commit(change, message))) return;
+  $("cells").getBoundingClientRect(); // settles the new cell first, so it unfolds rather than snaps
+  show(kind ?? view);
 }
 
 /* Theme: follows the computer until you pick one. */
@@ -228,9 +237,6 @@ async function start() {
 
 /** Once per launch: the total arrives, then the cells. */
 function enter() {
-  [document.querySelector(".total"), ...$("cells").children].forEach((node, i) => {
-    const from = calm() ? { opacity: 0 } : { opacity: 0, filter: "blur(4px)", transform: "translateY(12px)" };
-    node.animate([from, {}], { duration: 300, delay: i * 100, easing: "ease-out", fill: "backwards" });
-  });
+  [document.querySelector(".total"), ...$("cells").children].forEach((node, i) => arrive(node, i * 100));
 }
 start();
