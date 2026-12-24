@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-AU">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Finance Hub</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header class="bar" data-tauri-drag-region>
+      <button class="icon" id="hide" type="button"></button>
+      <button class="icon" id="theme" type="button"></button>
+    </header>
+
+    <main id="hub" hidden>
+      <div class="total">
+        <h1>Portfolio</h1>
+        <p class="total-number" id="total-number"></p>
+        <p class="today" id="today"></p>
+      </div>
+      <div class="cells" id="cells"></div>
+    </main>
+
+    <main id="problem" class="problem" hidden>
+      <h1>Your numbers didn’t open</h1>
+      <p id="problem-text"></p>
+      <p>The saved file hasn’t been changed.</p>
+      <button class="primary" id="retry" type="button">Try again</button>
+    </main>
+
+    <footer class="dock" id="dock" hidden>
+      <nav class="segments glass" id="menu" aria-label="Show"></nav>
+      <button class="add glass" id="add" type="button" aria-label="Add an investment" title="Add an investment"></button>
+    </footer>
+
+    <dialog id="sheet" class="glass" aria-labelledby="sheet-title"></dialog>
+
+    <div class="toast" id="toast" role="status">
+      <span id="toast-text"></span>
+      <button type="button" id="toast-undo">Undo</button>
+    </div>
+  </body>
+</html>
