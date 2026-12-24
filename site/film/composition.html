@@ -43,6 +43,10 @@
   #knob { position: absolute; left: -30px; top: 274px; width: 60px; height: 60px; border-radius: 50%; background: #fff; box-shadow: 0 6px 18px #0006; }
   .ends { position: absolute; left: 0; right: 0; top: 356px; display: flex; justify-content: space-between; }
   .field { position: absolute; top: 146px; width: 364px; height: 104px; border-radius: 34px; box-shadow: inset 0 0 0 3px #ffffff8c; padding-left: 36px; line-height: 104px; font-size: 46px; font-weight: 600; }
+  #names { position: absolute; left: 0; right: 0; top: 262px; height: 300px; overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 18% 76%, transparent); mask: linear-gradient(transparent, #000 18% 76%, transparent); }
+  #roll { padding-top: 34px; font-size: 40px; font-weight: 500; }
+  #roll div { height: 72px; line-height: 72px; padding-left: 36px; }
+  #other { position: absolute; left: 36px; top: 290px; }
   .tag { position: absolute; top: 84px; }
   #profit { position: absolute; left: 0; top: 328px; font-size: 64px; line-height: 1.15; font-weight: 600; color: #a3efc8; }
   #sell { position: absolute; left: 524px; top: 296px; width: 228px; height: 104px; border-radius: 34px; background: #ffffff38; display: grid; place-items: center; font-size: 42px; font-weight: 600; }
@@ -53,7 +57,7 @@
 </style>
 </head>
 <body>
-<div id="root" data-composition-id="root" data-start="0" data-duration="44.5" data-width="1920" data-height="1080" data-fps="30">
+<div id="root" data-composition-id="root" data-start="0" data-duration="51" data-width="1920" data-height="1080" data-fps="30">
   <div class="sky" id="night"></div>
   <div class="sky" id="dawn"></div>
   <div id="sun"></div>
@@ -95,6 +99,46 @@
       <div id="track"></div><div id="fillbox"><div id="fill"></div></div><div id="knob"></div>
       <div class="sub ends"><span>Today</span><span>Last day</span></div>
     </div>
+    <div class="view" id="bank">
+      <div class="label">Add savings</div>
+      <div class="sub tag" style="left: 0">Bank</div>
+      <div class="field" style="left: 0; width: 752px"><span id="typed"></span></div>
+      <div id="names"><div id="roll">
+        <div>Adelaide Bank</div>
+        <div>ANZ</div>
+        <div>Australian Mutual Bank</div>
+        <div>Bank Australia</div>
+        <div>Bank of Heritage Isle</div>
+        <div>Bank of Sydney</div>
+        <div>BankVic</div>
+        <div>BCU Bank</div>
+        <div>BNK Bank</div>
+        <div>Broken Hill Bank</div>
+        <div>Central Murray Bank</div>
+        <div>Commonwealth Bank</div>
+        <div>Darling Downs Bank</div>
+        <div>Easy Street</div>
+        <div>First Option Bank</div>
+        <div>GMCU</div>
+        <div>Health Professionals Bank</div>
+        <div>Horizon Bank</div>
+        <div>Illawarra Credit Union</div>
+        <div>Judo Bank</div>
+        <div>Macquarie Bank</div>
+        <div>The Mutual Bank</div>
+        <div>Newcastle Permanent</div>
+        <div>P&N Bank</div>
+        <div>Police Bank</div>
+        <div>Qudos Bank</div>
+        <div>Regional Australia Bank</div>
+        <div>Rural Bank</div>
+        <div>St.George</div>
+        <div>SWSbank</div>
+        <div>Transport Mutual Credit Union</div>
+        <div>UniBank</div>
+      </div></div>
+      <div class="sub" id="other">Not in the list? Type it in.</div>
+    </div>
     <div class="view" id="sale">
       <div class="label">Sell Bluegum Foods</div>
       <div class="sub tag" style="left: 0">Shares</div><div class="field" style="left: 0"><span id="units">120</span></div>
@@ -110,7 +154,7 @@
   </div>
   <div id="ring"></div>
   <svg id="pointer" viewBox="0 0 24 24"><path d="M3 2v17l4.6-4.2 3 6.7 3-1.3-3-6.6H17z" fill="#fff" stroke="#14233f" stroke-width="1.2" stroke-linejoin="round"/></svg>
-  <audio id="voice" src="voice.mp3" data-start="0.6" data-duration="42" data-track-index="1" data-volume="1"></audio>
+  <audio id="voice" src="voice.mp3" data-start="0.6" data-duration="48.6" data-track-index="1" data-volume="1"></audio>
 </div>
 <script>
   // Made-up price paths, the same every time: one seeded walk for each range.
@@ -132,11 +176,11 @@
   const text = (id, value, time) => tl.set(id, { innerText: value }, time);
 
   // One slow sunrise under everything
-  tl.fromTo("#sun", { y: 560 }, { y: 0, duration: 42, ease: "sine.inOut" }, 0);
-  tl.to("#dawn", { opacity: 1, duration: 42, ease: "sine.inOut" }, 0);
+  tl.fromTo("#sun", { y: 560 }, { y: 0, duration: 48.5, ease: "sine.inOut" }, 0);
+  tl.to("#dawn", { opacity: 1, duration: 48.5, ease: "sine.inOut" }, 0);
 
   gsap.set("#panel", { yPercent: -50 });
-  gsap.set("#ring, #pointer, #slash, #graph, #deposit, #sale, #private, #units, #kinds span, #rows .row, .fact", { opacity: 0 });
+  gsap.set("#ring, #pointer, #slash, #graph, #deposit, #bank, #other, #sale, #private, #units, #kinds span, #rows .row, .fact", { opacity: 0 });
   gsap.set("#fill", { scaleX: 0 });
 
   // The pointer lives in panel coordinates measured from the centre of the frame.
@@ -154,34 +198,34 @@
   };
 
   // "your shares, ETFs, savings and term deposits as one number"
-  tl.to("#panel", { height: 372, duration: 0.6 }, at(2.2));
-  [2.5, 3.1, 4.0, 4.55].forEach((time, i) => tl.to(`#kinds span:nth-child(${i + 1})`, { opacity: 1, duration: 0.4 }, at(time)));
+  tl.to("#panel", { height: 372, duration: 0.6 }, at(2.25));
+  [2.56, 3.18, 4.11, 4.68].forEach((time, i) => tl.to(`#kinds span:nth-child(${i + 1})`, { opacity: 1, duration: 0.4 }, at(time)));
 
   // "Open it up, and you can see what's inside."
   const categories = "#rows .row:not(#result)";
   tl.set("#result", { height: 0 }, 0);
-  tl.to("#kinds", { opacity: 0, duration: 0.2, ease: "power1.out" }, at(6.7));
-  tl.to("#panel", { height: 730, duration: 0.8 }, at(6.8));
-  tl.fromTo(categories, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, stagger: 0.12, immediateRender: false }, at(6.9));
+  tl.to("#kinds", { opacity: 0, duration: 0.2, ease: "power1.out" }, at(6.9));
+  tl.to("#panel", { height: 730, duration: 0.8 }, at(7));
+  tl.fromTo(categories, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, stagger: 0.12, immediateRender: false }, at(7.11));
   tl.set("#pointer", { x: 420, y: 330 }, 0);
-  tl.to("#pointer", { opacity: 1, duration: 0.3 }, at(7.4));
-  move(-150, -18, at(8.15), 0.75);
-  press(-150, -18, at(8.25));
-  tl.to("#held", { height: 216, duration: 0.7 }, at(8.3));
-  tl.to("#panel", { height: 946, duration: 0.7 }, at(8.3));
+  tl.to("#pointer", { opacity: 1, duration: 0.3 }, at(7.65));
+  move(-150, -18, at(8.47), 0.75);
+  press(-150, -18, at(8.58));
+  tl.to("#held", { height: 216, duration: 0.7 }, at(8.63));
+  tl.to("#panel", { height: 946, duration: 0.7 }, at(8.63));
 
   // "Choose a share, and its price keeps itself up to date."
-  move(-60, -40, at(9.75), 0.5);
-  press(-60, -40, at(9.9));
-  swap("#home", "#graph", at(10.0), 770);
-  tl.fromTo("#wipe", { scaleX: 0 }, { scaleX: 1, duration: 1.7, ease: "power2.inOut", transformOrigin: "0 0" }, at(10.25));
-  tl.fromTo("#was", { opacity: 1, y: 0 }, { opacity: 0, y: -22, duration: 0.3 }, at(11.6));
-  tl.fromTo("#now", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.4 }, at(11.65));
+  move(-60, -40, at(10.18), 0.5);
+  press(-60, -40, at(10.32));
+  swap("#home", "#graph", at(10.42), 770);
+  tl.fromTo("#wipe", { scaleX: 0 }, { scaleX: 1, duration: 1.7, ease: "power2.inOut", transformOrigin: "0 0" }, at(10.67));
+  tl.fromTo("#was", { opacity: 1, y: 0 }, { opacity: 0, y: -22, duration: 0.3 }, at(12));
+  tl.fromTo("#now", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.4 }, at(12.05));
 
   // "a day, a week, a month, a year, five years, or any length you choose"
   const pickX = -330, step = 776 / 6, pickY = -385 + 60 + 566 + 46;
-  move(pickX, pickY, at(11.2), 0.9);
-  [14.35, 15.05, 15.8, 16.55, 17.6].forEach((time, i) => {
+  move(pickX, pickY, at(11.61), 0.9);
+  [14.72, 15.41, 16.16, 16.9, 17.94].forEach((time, i) => {
     const x = pickX + step * (i + 1);
     move(x, pickY, at(time), 0.4);
     press(x, pickY, at(time));
@@ -192,10 +236,10 @@
   });
 
   // "For a term deposit, slide to any day before it ends"
-  swap("#graph", "#deposit", at(18.85), 540);
+  swap("#graph", "#deposit", at(19.17), 540);
   const railY = -270 + 60 + 304;
-  move(-370, railY + 6, at(20.1), 0.8);
-  const from = at(20.4), slide = 2.9, ease = gsap.parseEase("sine.inOut");
+  move(-370, railY + 6, at(20.38), 0.8);
+  const from = at(20.67), slide = 2.9, ease = gsap.parseEase("sine.inOut");
   tl.to("#pointer", { scale: 0.9, duration: 0.12 }, from - 0.12);
   tl.to("#pointer", { x: 382, duration: slide, ease: "sine.inOut" }, from);
   tl.to("#knob", { x: 752, duration: slide, ease: "sine.inOut" }, from);
@@ -212,39 +256,52 @@
   }
   tl.to("#pointer", { scale: 1, duration: 0.2 }, from + slide);
 
-  // "When you sell something, record the sale, and see what you made or lost."
-  swap("#deposit", "#sale", at(23.8), 520);
-  const sellY = -260 + 60 + 296 + 50;
-  tl.set("#units", { opacity: 1 }, at(25.0));
-  text("#profit", "$480.00", at(25.05));
-  move(262, sellY, at(25.6), 0.9);
-  press(262, sellY, at(25.8));
-  text("#total", "$46,685.40", at(26.1));
-  text("#shares", "$10,980.40", at(26.1));
-  tl.set("#held", { height: 0 }, at(26.1));
-  tl.set("#result", { height: 100 }, at(26.1));
-  swap("#sale", "#home", at(26.05), 830);
-  tl.fromTo("#result", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, immediateRender: false }, at(26.75));
+  // "For savings, every bank is covered. Nearly a hundred Australian banks are built in"
+  swap("#deposit", "#bank", at(23.95), 650);
+  tl.to("#pointer", { opacity: 0, duration: 0.25 }, at(23.95));
+  tl.to("#roll", { y: -2016, duration: 4.1, ease: "sine.inOut" }, at(24.9));
 
-  move(60, -20, at(26.9), 0.6);
+  // "and you can type in any other"
+  tl.to("#names", { opacity: 0, duration: 0.3, ease: "power1.out" }, at(28.9));
+  tl.to("#panel", { height: 430, duration: 0.6 }, at(28.95));
+  tl.to("#other", { opacity: 1, duration: 0.4 }, at(29.1));
+  const other = "My local bank";
+  for (let i = 1; i <= other.length; i++) text("#typed", other.slice(0, i), at(28.95 + i * 0.075));
+
+  // "When you sell something, record the sale, and see what you made or lost."
+  swap("#bank", "#sale", at(30.55), 520);
+  tl.to("#pointer", { opacity: 1, duration: 0.3 }, at(31.2));
+  const sellY = -260 + 60 + 296 + 50;
+  tl.set("#units", { opacity: 1 }, at(31.81));
+  text("#profit", "$480.00", at(31.86));
+  move(262, sellY, at(32.39), 0.9);
+  press(262, sellY, at(32.59));
+  text("#total", "$46,685.40", at(32.88));
+  text("#shares", "$10,980.40", at(32.88));
+  tl.set("#held", { height: 0 }, at(32.88));
+  tl.set("#result", { height: 100 }, at(32.88));
+  swap("#sale", "#home", at(32.83), 830);
+  tl.fromTo("#result", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, immediateRender: false }, at(33.5));
+
+  move(60, -20, at(33.65), 0.6);
 
   // "one button hides every amount"
-  move(341, -336, at(29.8), 0.9);
-  press(341, -336, at(29.95));
-  tl.to("#slash", { opacity: 1, duration: 0.15 }, at(29.95));
-  ["#total", "#shares", "#etfs", "#savings", "#deposits", "#gain"].forEach((id) => text(id, "•••••", at(29.95)));
-  tl.set("#gain", { color: "#f3f6fb" }, at(29.95));
+  move(341, -336, at(36.55), 0.9);
+  press(341, -336, at(36.71));
+  tl.to("#slash", { opacity: 1, duration: 0.15 }, at(36.71));
+  ["#total", "#shares", "#etfs", "#savings", "#deposits", "#gain"].forEach((id) => text(id, "•••••", at(36.71)));
+  tl.set("#gain", { color: "#f3f6fb" }, at(36.71));
 
   // "There's no account to make, and no bank login. Your numbers stay in one encrypted file"
-  tl.to("#pointer", { opacity: 0, duration: 0.25 }, at(31.4));
-  swap("#home", "#private", at(31.6), 492);
-  [32.1, 33.35, 35.5].forEach((time, i) => tl.fromTo(`.fact:nth-child(${i + 1})`, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.5 }, at(time)));
+  tl.to("#pointer", { opacity: 0, duration: 0.25 }, at(38.2));
+  swap("#home", "#private", at(38.41), 492);
+  [38.92, 40.16, 42.29].forEach((time, i) => tl.fromTo(`.fact:nth-child(${i + 1})`, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.5 }, at(time)));
 
   // "Finance Hub. One number, until you want more."
-  text("#total", "$46,685.40", at(38.2));
-  tl.set("#slash, #rows .row", { opacity: 0 }, at(38.25));
-  swap("#private", "#home", at(38.25), 330);
-  tl.set({}, {}, 44.5);
+  text("#total", "$46,685.40", at(44.93));
+  tl.set("#slash, #rows .row", { opacity: 0 }, at(44.98));
+  swap("#private", "#home", at(44.98), 330);
+  tl.set({}, {}, 51);
 
   window.__timelines = window.__timelines || {};
   window.__timelines["root"] = tl;
