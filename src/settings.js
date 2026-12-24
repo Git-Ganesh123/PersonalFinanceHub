@@ -87,10 +87,12 @@ export function updateSheet() {
     button.textContent = "Updating…";
     try {
       await store.installUpdate(); // restarts the app, so there's nothing to do after it
-    } catch {
+    } catch (error) {
       button.disabled = false;
       button.textContent = "Try again";
-      sheetError("The update didn’t install. Finance Hub is still as it was.");
+      sheetError(error === "move first"
+        ? "Finance Hub is open from its download. Quit it, drag it to your Applications folder, open it from there and update again."
+        : "The update didn’t install. Finance Hub is still as it was.");
     }
   } }, "Update and restart");
   showSheet("An update is ready", `Version ${newer}`, [
