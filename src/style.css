@@ -140,6 +140,8 @@ main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; s
   fill: none; stroke: url("#engraving"); stroke-width: 1.7; opacity: 0.45;
   mask: linear-gradient(transparent 34%, #000 42% 55%, transparent 78%), linear-gradient(90deg, transparent 16%, #000 48%); mask-composite: intersect;
 }
+/* With nothing added yet, the hint sits where the pattern would run. */
+body:has(.empty) .rosette { mask-image: linear-gradient(transparent 34%, #000 42% 46%, transparent 56%), linear-gradient(90deg, transparent 16%, #000 48%); }
 .rosette stop:nth-child(1) { stop-color: light-dark(#2f62d9, #7fb0ff); }
 .rosette stop:nth-child(2) { stop-color: light-dark(#7a55d1, #b79bff); }
 .rosette stop:nth-child(3) { stop-color: light-dark(#d0478f, #ff9ccb); }
@@ -312,7 +314,7 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .submit .primary { min-width: 88px; }
 .submit { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; }
 .sum { display: grid; min-width: 0; }
-.sum b { font-size: 1.25rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.sum b { font: 700 1.125rem/1.4 var(--digits); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 
 .matches {
   position: absolute; inset: calc(100% + 6px) 0 auto; z-index: 1; max-height: 212px; overflow-y: auto; overscroll-behavior: contain;
@@ -349,6 +351,7 @@ span.choice { position: relative; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; margin-block: 18px; }
 .facts dt { color: var(--quiet); font-size: 0.8125rem; }
 .facts dd { font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 600; }
+.facts .number { font-size: 0.875rem; line-height: 1.6; white-space: normal; }
 
 /* Settings and the guide */
 h3 { font: inherit; font-weight: 600; }
@@ -476,6 +479,7 @@ input[type="range"]::-webkit-slider-thumb {
     width: 700px; height: 700px; inset: calc(var(--at) - 350px) auto auto calc(31vw - 330px); stroke-width: 1.5;
     mask-image: linear-gradient(#000 calc(50% + 30px), transparent calc(50% + 110px)), linear-gradient(90deg, transparent 16%, #000 48%);
   }
+  body:has(.empty) .rosette { mask-image: linear-gradient(#000 calc(50% + 30px), transparent calc(50% + 110px)), linear-gradient(90deg, transparent 16%, #000 48%, #000 calc(330px + 2vw), transparent calc(330px + 9vw)); }
   .total h1 { font-size: 1.125rem; }
   .total-number { font-size: min(7.5rem, calc((100cqi - 8px) / (var(--chars, 8) * 0.64))); }
   .today { font-size: 1.125rem; }
