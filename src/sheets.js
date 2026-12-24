@@ -13,6 +13,8 @@ let opened = 0; // rises with each sheet, so late answers for an old one are dro
 
 function showSheet(title, subtitle, content, { instant = false, focus } = {}) {
   opened++;
+  const from = document.activeElement;
+  opener = { id: from?.dataset?.focus, group: from?.closest?.(".cell")?.dataset.move };
   sheet.classList.toggle("instant", instant);
   sheet.replaceChildren(
     el("div", { class: "sheet-head" },
@@ -23,11 +25,30 @@ function showSheet(title, subtitle, content, { instant = false, focus } = {}) {
   if (!sheet.open) sheet.showModal();
   (focus ?? $("sheet-title")).focus();
 }
-sheet.addEventListener("close", () => opened++);
-sheet.addEventListener("click", (event) => {
-  // A press on the dialog itself but above its box is a press on the backdrop.
-  if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) sheet.close();
+let opener = {};
+sheet.addEventListener("close", () => {
+  opened++;
+  // The row that opened the sheet may have been redrawn or sold since, which drops focus.
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const find = (id) => id && document.querySelector(`[data-focus="${id}"]`);
+  (find(opener.id) || find(opener.group))?.focus({ preventScroll: true });
 });
+
+// The backdrop closes the sheet, but only when the press both starts and ends there.
+const onBackdrop = ({ target, clientX: x, clientY: y }) => {
+  const box = sheet.getBoundingClientRect();
+  return target === sheet && (x < box.left || x > box.right || y < box.top || y > box.bottom);
+};
+let pressed = false;
+sheet.addEventListener("pointerdown", (event) => { pressed = onBackdrop(event); });
+sheet.addEventListener("click", (event) => { if (pressed && onBackdrop(event)) sheet.close(); });
+
+export function sheetError(message) {
+  sheet.querySelector(".sheet-error")?.remove();
+  const note = el("p", { class: "error sheet-error", role: "alert" }, message);
+  sheet.append(note);
+  note.scrollIntoView({ block: "nearest" });
+}
 
 /** Swaps part of the sheet, easing between the two heights so its controls don't jump. */
 let resizing = null;
@@ -129,7 +150,10 @@ function companyField(kind, onpick) {
   const status = el("p", { class: "note", role: "status" });
   const name = field(share ? "Company or ticker" : "Fund or ticker", text(share ? "Enter the company name." : "Enter the fund name."),
     { role: "combobox", "aria-expanded": "false", "aria-controls": list.id, "aria-autocomplete": "list" });
-  name.node.append(list, status);
+  const box = el("div", { class: "with-extra" });
+  name.input.replaceWith(box);
+  box.append(name.input, list);
+  name.node.append(status);
 
   let matches = [];
   let active = -1;
@@ -191,13 +215,17 @@ function companyField(kind, onpick) {
     clearTimeout(timer);
     timer = setTimeout(look, 250);
   });
-  name.input.addEventListener("blur", close);
+  name.input.addEventListener("blur", () => {
+    clearTimeout(timer);
+    asked++;
+    close();
+  });
   name.input.addEventListener("keydown", (event) => {
     if (list.hidden) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
-      highlight((active + step + matches.length) % matches.length);
+      highlight(active < 0 && step < 0 ? matches.length - 1 : (active + step + matches.length) % matches.length);
     } else if (event.key === "Enter" && active >= 0) {
       event.preventDefault();
       pick(matches[active]);
@@ -226,8 +254,10 @@ function holdingForm(kind) {
   let match = null;
   let quote = null;
   let filled = false; // whether the price in the box is ours, not typed
+  let looking = null; // the price lookup under way
 
-  const name = companyField(kind, async (picked, status) => {
+  const name = companyField(kind, (picked, status) => { looking = look(picked, status); });
+  async function look(picked, status) {
     match = picked;
     quote = null;
     if (filled) price.input.value = "";
@@ -249,10 +279,10 @@ function holdingForm(kind) {
     } catch (error) {
       if (match !== picked) return;
       match = null;
-      status.textContent = `${live.explain(error)} You can still add it.`;
+      status.textContent = `${live.explain(error)} Add it anyway and keep its price up to date yourself.`;
     }
     update();
-  });
+  }
   const units = field(kind === "share" ? "Number of shares" : "Number of units", positive("Enter a number above 0."), NUMBER);
   const price = field("Price you paid each", positive("Enter a price above 0."), NUMBER);
   price.input.addEventListener("input", () => { filled = false; });
@@ -266,6 +296,13 @@ function holdingForm(kind) {
   }
 
   const node = form(async () => {
+    if (match && !quote) {
+      const button = node.querySelector("[type=submit]");
+      button.textContent = "Wait…";
+      await looking;
+      button.textContent = "Add";
+      if (!match) return; // the lookup failed, and the note under the name says so
+    }
     const values = readAll(name, units, price);
     if (!values) return;
     const [n, u, paid] = values;
@@ -354,6 +391,7 @@ function priceGraph(h) {
     try {
       if (!cache.has(next)) {
         plot.classList.add("waiting");
+        change.classList.add("waiting");
         cache.set(next, await live.history(h.symbol, next));
       }
     } catch (error) {

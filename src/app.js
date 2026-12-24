@@ -3,7 +3,7 @@ import * as store from "./store.js";
 import * as live from "./live.js";
 import { $, el, icons, segments, glide, calm } from "./dom.js";
 import { formatMoney, formatUnits, formatDay, formatChange, moneyParts } from "./format.js";
-import { addSheet, holdingSheet, depositSheet } from "./sheets.js";
+import { addSheet, holdingSheet, depositSheet, sheetError } from "./sheets.js";
 
 const REFRESH = 5 * 60_000;
 const HIDDEN = "•••••";
@@ -20,6 +20,7 @@ export const shown = (text) => (state.hidden ? HIDDEN : text);
 /* Saving. The screen changes only once the change is safely on disk. */
 
 let queue = Promise.resolve();
+/** Resolves to true, or to false when nothing was saved. */
 export function commit(change, message) {
   queue = queue.then(async () => {
     const before = state;
@@ -27,7 +28,9 @@ export function commit(change, message) {
     try {
       await store.save(next);
     } catch (error) {
-      toast(`That didn’t save. ${error}`);
+      // A toast would sit behind an open sheet, so the sheet says it instead.
+      if ($("sheet").open) sheetError(`That didn’t save. ${error}`);
+      else toast(`That didn’t save. ${error}`);
       return false;
     }
     state = next;
@@ -53,6 +56,14 @@ function toast(text, undo) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, 7000);
 }
+// It waits while someone is reaching for Undo.
+for (const type of ["pointerenter", "focusin"]) $("toast").addEventListener(type, () => clearTimeout(toastTimer));
+for (const type of ["pointerleave", "focusout"]) {
+  $("toast").addEventListener(type, () => {
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 3000);
+  });
+}
 const hideToast = () => $("toast").classList.remove("show");
 
 /* The hub */
@@ -67,9 +78,10 @@ function render() {
   $("total-number").style.setProperty("--chars", Math.max(8, main.length + cents.length));
 
   const change = p.changeToday(state);
-  $("today").hidden = change === null || state.hidden;
+  // The line keeps its place while empty, so nothing below it moves.
+  $("today").hidden = !state.holdings.some((h) => h.symbol);
   $("today").className = `today ${tone(change)}`;
-  $("today").textContent = change === null ? "" : `${formatChange(change)} today`;
+  $("today").textContent = change === null || state.hidden ? "" : `${formatChange(change)} today`;
 
   setIcon($("hide"), state.hidden ? icons.eyeOff() : icons.eye(), state.hidden ? "Show numbers" : "Hide numbers");
   const dark = isDark();
@@ -154,10 +166,10 @@ function depositRow(d) {
   return row(d, d.bank, formatMoney(p.depositValue(d)), when, d.rate ? `${d.rate}%` : "", "", () => depositSheet(d.id));
 }
 
-/** Closes the sheet, opens the group the change belongs to, and makes the change. */
+/** Makes the change, then closes the sheet and opens the group it belongs to. A failed save leaves the sheet as it was. */
 export async function finish(change, message, kind) {
-  $("sheet").close();
   if (!(await commit(change, message))) return;
+  $("sheet").close();
   $("cells").getBoundingClientRect(); // settles the new cell first, so it unfolds rather than snaps
   show(kind ?? view);
 }
@@ -184,6 +196,9 @@ async function refresh() {
   if (!symbols.length || document.hidden || Date.now() - refreshed < REFRESH - 1000) return;
   refreshed = Date.now();
   const quotes = await live.latestAll(symbols);
+  // Redrawing cuts off anything mid-move, so new prices wait for it.
+  const moving = $("cells").getAnimations({ subtree: true });
+  await Promise.allSettled(moving.map((animation) => animation.finished));
   if (quotes.size) await commit((s) => p.applyQuotes(s, quotes));
   else refreshed = 0;
 }
@@ -194,8 +209,7 @@ $("add").append(icons.add());
 $("add").onclick = () => addSheet(view === "all" ? undefined : view);
 $("hide").onclick = () => commit((s) => ({ ...s, hidden: !s.hidden }));
 $("theme").onclick = async () => {
-  const theme = isDark() ? "light" : "dark";
-  if (await commit((s) => ({ ...s, theme }))) applyTheme();
+  if (await commit((s) => ({ ...s, theme: isDark() ? "light" : "dark" }))) applyTheme();
 };
 systemDark.addEventListener("change", () => { applyTheme(); render(); });
 $("retry").onclick = start;
