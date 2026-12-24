@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<title>Finance Hub: from one number to everything in it</title>
+<!-- A HyperFrames composition. To render it, put gsap.min.js and instrument-sans.woff2 beside this file, then run:
+     npx hyperframes render . -o wide.mp4 --crf 22
+     For the phone version, tall.mp4, change 1920x1080 to 1080x1350 in the two CSS rules and on #root. -->
+<script src="gsap.min.js"></script>
+<style>
+  @font-face { font-family: "Instrument Sans"; src: url("instrument-sans.woff2") format("woff2"); font-weight: 400 700; }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; }
+  #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0d1a33; color: #f3f6fb; font-family: "Instrument Sans", sans-serif; font-variant-numeric: tabular-nums; }
+  .sky { position: absolute; inset: 0; }
+  #night { background: linear-gradient(#0d1a33, #1b2f57 70%, #3a3a63); }
+  #dawn { background: linear-gradient(#213a68, #4c6796 40%, #a77b95 74%, #f0a878); opacity: 0; }
+  #sun { position: absolute; left: 50%; top: 50%; width: 760px; height: 760px; margin: -380px 0 0 -40px; border-radius: 50%; background: linear-gradient(#ffc995, #e07b50 55%, transparent 55% 58%, #b5627599 58%); }
+  #panel { position: absolute; left: 50%; top: 50%; width: 880px; height: 330px; margin-left: -440px; border-radius: 56px; background: linear-gradient(160deg, #ffffff2e, transparent 36%), #0c162a8c; -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6); box-shadow: 0 50px 110px -40px #0009; }
+  #panel::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; background: linear-gradient(145deg, #ffffffc4, #ffffff24 30% 68%, #ffffff9c); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  .view { position: absolute; left: 64px; right: 64px; top: 60px; }
+  .label { font-size: 36px; line-height: 1.3; font-weight: 500; color: #d3dcea; }
+  .total { font-size: 132px; line-height: 1.12; font-weight: 600; letter-spacing: -0.03em; }
+  .row { display: flex; justify-content: space-between; height: 112px; align-items: center; font-size: 46px; font-weight: 600; }
+  #rows { position: absolute; left: 0; right: 0; top: 250px; }
+  .price { font-size: 92px; line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; }
+  #graph svg { position: absolute; left: -64px; top: 210px; overflow: visible; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="root" data-start="0" data-duration="14" data-width="1920" data-height="1080" data-fps="30">
+  <div class="sky" id="night"></div>
+  <div class="sky" id="dawn"></div>
+  <div id="sun"></div>
+  <div id="panel">
+    <div class="view" id="home">
+      <div class="label">Portfolio</div>
+      <div class="total">$48,537.40</div>
+      <div id="rows">
+        <div class="row"><span>Shares</span><span>$16,032.40</span></div>
+        <div class="row"><span>ETFs</span><span>$22,505.00</span></div>
+        <div class="row"><span>Term deposits</span><span>$10,000.00</span></div>
+      </div>
+    </div>
+    <div class="view" id="graph">
+      <div class="label">Bluegum Foods</div>
+      <div class="price">$42.10</div>
+      <svg width="880" height="330" viewBox="0 0 880 330">
+        <defs>
+          <linearGradient id="under" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8fe3b8" stop-opacity=".42"/><stop offset="1" stop-color="#8fe3b8" stop-opacity="0"/></linearGradient>
+          <clipPath id="reveal"><rect id="wipe" x="0" y="-20" width="880" height="380"/></clipPath>
+        </defs>
+        <g clip-path="url(#reveal)"><path id="area" fill="url(#under)"/><path id="line" fill="none" stroke="#a3efc8" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></g>
+        <circle id="dot" r="11" fill="#a3efc8" stroke="#14233f" stroke-width="5"/>
+      </svg>
+    </div>
+  </div>
+</div>
+<script>
+  // The same made-up price path every time: a seeded walk that ends at the current price.
+  let seed = 8;
+  const next = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const N = 90, walk = [0];
+  for (let i = 1; i < N; i++) walk.push(walk[i - 1] + (next() - 0.5) * 34);
+  const pts = walk.map((w, i) => { const t = i / (N - 1); return [t * 800, 235 - 175 * t + (w - walk[N - 1] * t)]; });
+  const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
+  document.getElementById("line").setAttribute("d", d);
+  document.getElementById("area").setAttribute("d", `${d}L800 330L0 330Z`);
+  document.getElementById("dot").setAttribute("cx", pts[N - 1][0]);
+  document.getElementById("dot").setAttribute("cy", pts[N - 1][1]);
+
+  const tl = gsap.timeline({ paused: true, defaults: { ease: "power3.out" } });
+  // One slow sunrise under everything
+  tl.fromTo("#sun", { y: 560 }, { y: 0, duration: 12.5, ease: "sine.inOut" }, 0);
+  tl.to("#dawn", { opacity: 1, duration: 12.5, ease: "sine.inOut" }, 0);
+
+  gsap.set("#panel", { yPercent: -50 });
+  tl.set("#graph", { opacity: 0 }, 0);
+  tl.set("#rows .row", { opacity: 0 }, 0);
+
+  // The number opens
+  tl.to("#panel", { height: 690, duration: 0.8 }, 2.6);
+  tl.fromTo("#rows .row", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, stagger: 0.22 }, 2.95);
+
+  // A share and its graph
+  tl.to("#home", { opacity: 0, duration: 0.35, ease: "power1.out" }, 6.4);
+  tl.to("#graph", { opacity: 1, duration: 0.5 }, 6.7);
+  tl.to("#panel", { height: 640, duration: 0.6 }, 6.6);
+  tl.fromTo("#wipe", { scaleX: 0 }, { scaleX: 1, duration: 1.9, ease: "power2.inOut", transformOrigin: "0 0" }, 7.0);
+  tl.fromTo("#dot", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 8.7);
+
+  // Back to one number
+  tl.to("#graph", { opacity: 0, duration: 0.35, ease: "power1.out" }, 10.7);
+  tl.set("#rows .row", { opacity: 0 }, 10.7);
+  tl.to("#panel", { height: 330, duration: 0.8 }, 10.9);
+  tl.to("#home", { opacity: 1, duration: 0.6 }, 11.2);
+  tl.set({}, {}, 14);
+
+  window.__timelines = window.__timelines || {};
+  window.__timelines["root"] = tl;
+</script>
+</body>
+</html>
