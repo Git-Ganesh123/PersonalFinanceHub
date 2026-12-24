@@ -55,7 +55,6 @@ fn close(symbol: String, until: i64) -> Result<market::Close, String> {
 
 #[tauri::command(async)]
 fn search(query: String) -> Result<Vec<market::Match>, String> {
-    println!("PROBE page {query}");
     market::search(&query)
 }
 
@@ -139,20 +138,6 @@ pub fn run() {
             let app = app.handle().clone();
             #[cfg(target_os = "ios")]
             fill_screen(&app);
-            #[cfg(mobile)]
-            {
-                let app = app.clone();
-                std::thread::spawn(move || {
-                    let dir = data_dir(&app).unwrap().join("probe");
-                    println!("PROBE save {:?}", vault::save(&dir, &vault::SystemKeychain, "hello"));
-                    println!("PROBE load {:?}", vault::load(&dir, &vault::SystemKeychain));
-                    println!("PROBE price {:?}", market::quote("BHP.AX", market::Range::Day).map(|q| serde_json::to_string(&q).unwrap().len()));
-                    std::thread::sleep(std::time::Duration::from_secs(8));
-                    let w = app.get_webview_window("main").unwrap();
-                    let _ = w.eval("document.title = JSON.stringify([innerWidth, innerHeight, getComputedStyle(document.querySelector('.bar')).paddingTop, navigator.userAgent, document.documentElement.className]); window.__TAURI__.core.invoke('search', { query: document.title }); ");
-                    println!("PROBE plan {:?}", notify::plan(&[]));
-                });
-            }
             notify::on_answer(move |_forward| {
                 let Some(window) = app.get_webview_window("main") else { return };
                 // A phone brings the app forward by itself.
