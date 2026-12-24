@@ -41,6 +41,7 @@ html { background: var(--bg); color: var(--text); scroll-behavior: smooth; scrol
 body, h1, h2, h3, p, ul, figure { margin: 0; }
 ul { padding: 0; list-style: none; }
 a { color: inherit; }
+a, button { -webkit-tap-highlight-color: transparent; }
 button { color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .muted { color: var(--text-muted); }
@@ -83,8 +84,10 @@ button { color: inherit; background: none; border: 0; padding: 0; cursor: pointe
 .hero-in { max-width: 76rem; margin-inline: auto; padding: 7.5rem var(--gutter) 5rem; min-height: min(100svh, 56rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); gap: clamp(2rem, 6vw, 6rem); align-items: center; }
 h1 { font-size: clamp(2.75rem, 1.5rem + 4.6vw, 5.25rem); line-height: 1; letter-spacing: -0.035em; font-weight: var(--weight-semibold); }
 .pitch > p { font-size: 1.1875rem; max-width: 34ch; margin-block-start: 1.5rem; }
-.button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding-inline: 1.5rem; margin-block-start: 2rem; border-radius: 2rem; background: var(--solid); color: var(--on-solid); font-weight: var(--weight-medium); text-decoration: none; transition: scale 150ms ease-out; }
-.button:active, .clone button:active, .theme:active { scale: 0.96; }
+.button { display: inline-flex; border-radius: 2rem; font-weight: var(--weight-medium); text-decoration: none; }
+.button span { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 3rem; padding-inline: 1.5rem; border-radius: 2rem; background: var(--solid); color: var(--on-solid); translate: var(--mx, 0) var(--my, 0); transition: translate 350ms var(--ease), scale 150ms ease-out; }
+.pitch .button { margin-block-start: 2rem; }
+.button:active span, .theme:active { scale: 0.96; }
 .pitch > .status { font-size: var(--text-ui); margin-block-start: 0.875rem; }
 
 .app { align-self: center; min-height: 33rem; border-radius: 1.75rem; padding: 1.75rem 1.25rem 1.25rem; display: flex; flex-direction: column; }
@@ -130,6 +133,14 @@ figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; ali
 .plot text { fill: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .grid-line { stroke: var(--line); }
 .price-line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.price-end { fill: var(--series); stroke: var(--bg); stroke-width: 2; }
+/* Drawn once, on first view. The clip leaves the grid and labels alone. */
+.waiting :is(.price-line, .price-area) { clip-path: inset(-10px 100% -10px 0); }
+.waiting .price-end { opacity: 0; }
+.drawing :is(.price-line, .price-area) { animation: draw 1100ms cubic-bezier(0.4, 0, 0.1, 1) both; }
+.drawing .price-end { animation: appear 200ms ease-out 1000ms both; }
+@keyframes draw { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px -10px -10px 0); } }
+@keyframes appear { from { opacity: 0; } }
 .cross { position: absolute; inset-block: 0 1.75rem; left: 0; width: 1px; background: var(--text-muted); pointer-events: none; }
 .cross::after { content: ""; position: absolute; left: -5px; top: var(--y); width: 11px; height: 11px; margin-top: -5.5px; border-radius: 50%; background: var(--series); box-shadow: 0 0 0 2px var(--bg); }
 
@@ -164,7 +175,8 @@ input[type="range"] { --track: light-dark(#0f1c2633, #ffffff40); border-radius: 
 .build > p:not(.sr) { margin-block-start: 1rem; font-size: var(--text-heading); color: var(--text-muted); }
 .clone { display: flex; align-items: center; gap: 0.5rem; margin-block-start: 2rem; padding: 0.5rem; max-width: 46rem; border-radius: 1.125rem; background: var(--hover); }
 .clone code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; padding: 0.5rem 0.75rem; font: 0.875rem/1.5 ui-monospace, Menlo, Consolas, monospace; border-radius: 0.625rem; }
-.clone button { flex-shrink: 0; min-height: 2.75rem; min-width: 9rem; padding-inline: 1.125rem; border-radius: 0.75rem; background: var(--solid); color: var(--on-solid); font-size: var(--text-ui); font-weight: var(--weight-medium); transition: scale 150ms ease-out; }
+.clone button { flex-shrink: 0; min-width: 9rem; border-radius: 0.75rem; font-size: var(--text-ui); }
+.clone button span { min-height: 2.75rem; padding-inline: 1.125rem; border-radius: 0.75rem; }
 
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 2rem; padding-block: 2rem; font-size: var(--text-ui); color: var(--text-muted); }
 footer a { color: var(--text); padding-block: 0.25rem; }

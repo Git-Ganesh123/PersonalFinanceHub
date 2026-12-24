@@ -21,6 +21,36 @@ $(".theme").addEventListener("click", () => {
 systemDark.addEventListener("change", showTheme);
 showTheme();
 
+const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+/* Magnetic buttons: lean a few pixels toward a nearby mouse, then settle back.
+   Only the visible pill moves. The link or button around it stays put, so the click target never does. */
+const REACH = 28;
+const magnets = $$("[data-magnet]");
+function release(magnet) {
+  magnet.style.removeProperty("--mx");
+  magnet.style.removeProperty("--my");
+}
+function pull(event) {
+  if (event.pointerType !== "mouse" || lessMotion.matches) return;
+  for (const magnet of magnets) {
+    const box = magnet.getBoundingClientRect();
+    const x = event.clientX - box.left - box.width / 2;
+    const y = event.clientY - box.top - box.height / 2;
+    const reachX = box.width / 2 + REACH;
+    const reachY = box.height / 2 + REACH;
+    if (Math.abs(x) >= reachX || Math.abs(y) >= reachY) {
+      release(magnet);
+      continue;
+    }
+    magnet.style.setProperty("--mx", `${((x / reachX) * 8).toFixed(1)}px`);
+    magnet.style.setProperty("--my", `${((y / reachY) * 6).toFixed(1)}px`);
+  }
+}
+document.addEventListener("pointermove", pull, { passive: true });
+root.addEventListener("pointerleave", () => magnets.forEach(release));
+addEventListener("scroll", () => magnets.forEach(release), { passive: true });
+
 /* Example portfolio */
 $$(".cat button").forEach((button) => {
   button.addEventListener("click", () => {
@@ -105,6 +135,36 @@ const svg = $("svg", plot);
 const cross = $(".cross", plot);
 let chart;
 
+/* The line is kept as evenly spaced heights, so one range can bend into the next. */
+const SHAPE = 240;
+let shape = null;
+let bending = 0;
+function toShape(prices, y) {
+  return Array.from({ length: SHAPE }, (_, k) => {
+    const at = (k / (SHAPE - 1)) * (prices.length - 1);
+    const i = Math.min(prices.length - 2, Math.floor(at));
+    return y(prices[i] + (prices[i + 1] - prices[i]) * (at - i));
+  });
+}
+function paint(heights) {
+  shape = heights;
+  const { w, h } = chart;
+  const line = heights.map((y, k) => `${k ? "L" : "M"}${((k / (SHAPE - 1)) * w).toFixed(1)} ${y.toFixed(1)}`).join("");
+  $(".price-line", svg).setAttribute("d", line);
+  $(".price-area", svg).setAttribute("d", `${line}L${w} ${h}L0 ${h}Z`);
+  $(".price-end", svg).setAttribute("cy", heights.at(-1));
+}
+function bend(from, to) {
+  const start = performance.now();
+  const frame = (now) => {
+    const t = Math.min(1, Math.max(0, (now - start) / 450));
+    const eased = 1 - (1 - t) ** 4;
+    paint(to.map((y, k) => from[k] + (y - from[k]) * eased));
+    if (t < 1) bending = requestAnimationFrame(frame);
+  };
+  bending = requestAnimationFrame(frame);
+}
+
 function changeText(from, to, said) {
   const diff = to - from;
   const sign = diff < 0 ? "−" : "+";
@@ -119,7 +179,7 @@ function niceStep(size) {
   const power = 10 ** Math.floor(Math.log10(size));
   return [1, 2, 5, 10].find((n) => n * power >= size) * power;
 }
-function drawChart() {
+function drawChart(animate = false) {
   const range = RANGES[$('input[name="range"]:checked').value];
   const prices = makePrices(range);
   const { width, height } = plot.getBoundingClientRect();
@@ -139,8 +199,7 @@ function drawChart() {
   for (let p = min; p <= max + step / 2; p += step) {
     out += `<line class="grid-line" x1="0" x2="${w}" y1="${y(p)}" y2="${y(p)}"/><text x="${width}" y="${y(p) + 4}" text-anchor="end">$${p.toFixed(step < 1 ? 2 : 0)}</text>`;
   }
-  const line = prices.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p).toFixed(1)}`).join("");
-  out += `<path d="${line}L${w} ${h}L0 ${h}Z" fill="url(#under)"/><path class="price-line" d="${line}"/>`;
+  out += `<path class="price-area" fill="url(#under)"/><path class="price-line"/><circle class="price-end" cx="${w}" r="5"/>`;
   const ticks = width < 500 ? 3 : 5;
   for (let i = 0; i < ticks; i++) {
     const t = i / (ticks - 1);
@@ -149,11 +208,26 @@ function drawChart() {
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.innerHTML = out;
   svg.setAttribute("aria-label", `Example share price: ${changeText(prices[0], NOW, range.said)}. Low ${money.format(low)}, high ${money.format(high)}.`);
-  chart = { range, prices, x, y, w };
+  chart = { range, prices, x, y, w, h };
+  const next = toShape(prices, y);
+  cancelAnimationFrame(bending);
+  if (animate && !lessMotion.matches) {
+    plot.classList.remove("waiting", "drawing");
+    paint(shape);
+    bend(shape, next);
+  } else {
+    paint(next);
+  }
   showNow();
 }
 plot.addEventListener("pointermove", (event) => {
   const { prices, range, x, y, w } = chart;
+  // Reading a price beats watching the line move, so finish any bend at once.
+  if (bending) {
+    cancelAnimationFrame(bending);
+    bending = 0;
+    paint(toShape(prices, y));
+  }
   const at = Math.max(0, Math.min(1, (event.clientX - plot.getBoundingClientRect().left) / w));
   const i = Math.round(at * (prices.length - 1));
   cross.hidden = false;
@@ -166,7 +240,21 @@ plot.addEventListener("pointerleave", showNow);
 plot.addEventListener("pointercancel", showNow);
 
 const markRange = () => moveMarker($(".range-marker"), $('input[name="range"]:checked').closest("label"));
-$(".ranges").addEventListener("change", () => { markRange(); drawChart(); });
+$(".ranges").addEventListener("change", () => { markRange(); drawChart(true); });
+
+/* The first time the graph comes into view, the line draws itself once. */
+if (!lessMotion.matches) {
+  plot.classList.add("waiting");
+  const seen = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    seen.disconnect();
+    if (plot.classList.contains("waiting")) plot.classList.replace("waiting", "drawing");
+  }, { threshold: 0.35 });
+  seen.observe(plot);
+  plot.addEventListener("animationend", (event) => {
+    if (event.animationName === "appear") plot.classList.remove("drawing");
+  });
+}
 
 /* Term deposit: $10,000 at 4.50% a year for 365 days, 183 of them already gone */
 const weeks = $("#weeks");
@@ -193,10 +281,10 @@ copy.addEventListener("click", async () => {
     done = false;
     getSelection().selectAllChildren($(".clone code"));
   }
-  copy.textContent = done ? "Copied" : "Selected";
+  $("span", copy).textContent = done ? "Copied" : "Selected";
   $("[data-copied]").textContent = done ? "Command copied" : "Couldn’t copy. The command is selected, so you can copy it yourself.";
   clearTimeout(copyTimer);
-  copyTimer = setTimeout(() => { copy.textContent = "Copy command"; }, 2000);
+  copyTimer = setTimeout(() => { $("span", copy).textContent = "Copy command"; }, 2000);
 });
 
 let drawnWidth = 0;
