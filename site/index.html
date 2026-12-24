@@ -52,6 +52,8 @@
           <p class="status">The Mac download is on its way.</p>
         </div>
 
+        <div class="stage">
+        <span class="sun-disc" aria-hidden="true"></span>
         <div class="app glass" role="group" aria-label="Example portfolio with made-up holdings">
           <div class="app-total">
             <p class="type-ui muted">Portfolio</p>
@@ -91,6 +93,7 @@
           </div>
           <p class="note">Made-up holdings. Select a row to open it.</p>
         </div>
+        </div>
       </div>
     </section>
 
@@ -125,12 +128,15 @@
     <section class="deposits" id="deposits">
       <div class="wrap">
         <h2 class="big">See what a term deposit will be worth.</h2>
-        <div class="deposit">
+        <div class="stage">
+        <span class="sun-disc" aria-hidden="true"></span>
+        <div class="deposit glass">
           <output class="worth type-number" for="weeks" data-worth>$10,259.92</output>
           <p class="type-heading" data-when>in 4 weeks</p>
           <input id="weeks" type="range" min="0" max="26" value="4" aria-label="Weeks from now">
           <div class="ends type-caption"><span>Today</span><span>Matures in 26 weeks</span></div>
           <p class="note">Example: $10,000 for 12 months at 4.50% a year, simple interest paid at maturity. It’s an estimate.</p>
+        </div>
         </div>
       </div>
     </section>
