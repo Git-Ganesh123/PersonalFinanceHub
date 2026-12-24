@@ -168,8 +168,9 @@ function depositRow(d) {
 
 /** Makes the change, then closes the sheet and opens the group it belongs to. A failed save leaves the sheet as it was. */
 export async function finish(change, message, kind) {
+  const mine = $("sheet").firstChild;
   if (!(await commit(change, message))) return;
-  $("sheet").close();
+  if ($("sheet").firstChild === mine) $("sheet").close(); // another may have opened during a slow save
   $("cells").getBoundingClientRect(); // settles the new cell first, so it unfolds rather than snaps
   show(kind ?? view);
 }

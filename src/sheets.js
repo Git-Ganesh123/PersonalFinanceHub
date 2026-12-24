@@ -29,7 +29,8 @@ let opener = {};
 sheet.addEventListener("close", () => {
   opened++;
   // The row that opened the sheet may have been redrawn or sold since, which drops focus.
-  if (document.activeElement && document.activeElement !== document.body) return;
+  const at = document.activeElement;
+  if (at && at !== document.body && !sheet.contains(at)) return;
   const find = (id) => id && document.querySelector(`[data-focus="${id}"]`);
   (find(opener.id) || find(opener.group))?.focus({ preventScroll: true });
 });
@@ -190,7 +191,7 @@ function companyField(kind, onpick) {
       if (mine !== asked) return;
       // Holdings of the chosen type first, and your own exchange before overseas ones.
       const home = (m) => (CURRENCY === "AUD" && m.symbol.endsWith(".AX") ? 0 : 1);
-      matches = found.filter((m) => m.kind === kind).sort((a, b) => home(a) - home(b)).slice(0, 5);
+      matches = found.filter((m) => m.kind === kind).sort((a, b) => home(a) - home(b)).slice(0, 4);
       status.textContent = matches.length ? "" : "No live price match. You can still add it.";
     } catch (error) {
       if (mine !== asked) return;
@@ -299,7 +300,9 @@ function holdingForm(kind) {
     if (match && !quote) {
       const button = node.querySelector("[type=submit]");
       button.textContent = "Wait…";
+      const mine = opened;
       await looking;
+      if (mine !== opened || !node.isConnected) return; // closed or switched away: that's a cancel
       button.textContent = "Add";
       if (!match) return; // the lookup failed, and the note under the name says so
     }
