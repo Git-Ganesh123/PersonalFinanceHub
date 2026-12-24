@@ -1,0 +1,104 @@
+# Builds the iPhone app and checks that it opens on a simulated iPhone. Press Run
+# workflow with "testflight" ticked to send it to TestFlight as well.
+#
+# TestFlight needs these secrets. The key comes from App Store Connect, under
+# Users and Access, then Integrations, with Admin access.
+#   APPLE_API_ISSUER  the Issuer ID shown above the list of keys
+#   APPLE_API_KEY     the key's ID
+#   APPLE_API_P8      everything inside the .p8 file you download with the key
+#   APPLE_TEAM_ID     the 10-character team ID, shared with the Release workflow
+name: iPhone
+
+on:
+  pull_request:
+    paths: ["src/**", "src-tauri/**", "package*.json", ".github/workflows/iphone.yml"]
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Send it to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup target add aarch64-apple-ios-sim
+      - run: npm ci
+      - run: npm test
+      - name: Make the Xcode project
+        run: |
+          npx tauri ios init --ci
+          npx tauri icon src-tauri/icons/ios.svg --output "$RUNNER_TEMP/icons"
+          cp "$RUNNER_TEMP"/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+      - run: npx tauri ios build --debug --target aarch64-sim --ci
+      - name: Check that it opens
+        run: |
+          APP="$(find src-tauri/gen/apple/build -name '*.app' -maxdepth 3 | head -1)"
+          ID="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
+          PHONE="$(xcrun simctl list devices available --json | node -e '
+            const all = Object.entries(JSON.parse(require("fs").readFileSync(0)).devices);
+            const phones = all.filter(([os]) => os.includes("iOS")).flatMap(([, list]) => list.filter((d) => d.name.startsWith("iPhone")));
+            console.log(phones.at(-1).udid)')"
+          xcrun simctl boot "$PHONE"
+          xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" "$APP"
+          xcrun simctl launch "$PHONE" "$ID"
+          sleep 15
+          xcrun simctl io "$PHONE" screenshot iphone.png
+          xcrun simctl spawn "$PHONE" launchctl list | grep "$ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-screenshot
+          path: iphone.png
+
+  testflight:
+    if: inputs.testflight
+    needs: simulator
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup target add aarch64-apple-ios
+      - run: npm ci
+      - name: Save the key
+        env:
+          P8: ${{ secrets.APPLE_API_P8 }}
+        run: |
+          for name in APPLE_API_ISSUER APPLE_API_KEY APPLE_DEVELOPMENT_TEAM P8; do
+            if [ -z "${!name}" ]; then echo "::error::A secret for TestFlight is missing. The list is at the top of iphone.yml."; exit 1; fi
+          done
+          mkdir -p "$HOME/private_keys"
+          APPLE_API_KEY_PATH="$HOME/private_keys/AuthKey_$APPLE_API_KEY.p8"
+          (umask 077 && printf '%s\n' "$P8" > "$APPLE_API_KEY_PATH")
+          echo "APPLE_API_KEY_PATH=$APPLE_API_KEY_PATH" >> "$GITHUB_ENV"
+      - name: Make the Xcode project
+        run: |
+          npx tauri ios init --ci
+          npx tauri icon src-tauri/icons/ios.svg --output "$RUNNER_TEMP/icons"
+          cp "$RUNNER_TEMP"/icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/
+      - name: Build
+        run: |
+          VERSION="$(node -p 'require("./package.json").version.split(".").slice(0, 2).join(".")').$GITHUB_RUN_NUMBER"
+          npx tauri ios build --ci --export-method app-store-connect --config "{\"version\":\"$VERSION\"}" -- --locked
+      - name: Send it to TestFlight
+        run: |
+          IPA="$(find src-tauri/gen/apple/build -name '*.ipa' | head -1)"
+          xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"

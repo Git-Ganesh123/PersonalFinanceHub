@@ -10,7 +10,8 @@ import { RULES } from "./rules.js";
 import { readBalance } from "./statement.js";
 import { EVERY, topUpDays, topUpQuestion } from "./reminders.js";
 import { allowed } from "./settings.js";
-import { onMac } from "./store.js";
+import { canRemind } from "./store.js";
+import { swipeToClose } from "./swipe.js";
 import { chart } from "./chart.js";
 import { formatMoney, formatPrice, formatUnits, formatDay, formatTime, formatPercent, formatPriceChange, formatChange } from "./format.js";
 import { now, shown, finish, unitWord, tone } from "./app.js";
@@ -30,7 +31,9 @@ export function showSheet(title, subtitle, content, { instant = false, focus } =
     ...content);
   sheet.scrollTop = 0;
   if (!sheet.open) sheet.showModal();
-  (focus ?? $("sheet-title")).focus();
+  // On a touch screen a focused field brings up the keyboard, which would cover the sheet as it opens.
+  const typing = focus?.matches("input") && matchMedia("(pointer: coarse)").matches;
+  (typing ? $("sheet-title") : focus ?? $("sheet-title")).focus();
 }
 let opener = {};
 sheet.addEventListener("close", () => {
@@ -48,6 +51,7 @@ const onBackdrop = ({ target, clientX: x, clientY: y }) => {
   return target === sheet && (x < box.left || x > box.right || y < box.top || y > box.bottom);
 };
 let pressed = false;
+swipeToClose(sheet, ".sheet-head");
 sheet.addEventListener("pointerdown", (event) => { pressed = onBackdrop(event); });
 sheet.addEventListener("click", (event) => { if (pressed && onBackdrop(event)) sheet.close(); });
 
@@ -527,9 +531,9 @@ export function savingSheet(id) {
       if (values) await finish((s) => p.setBalance(s, id, values[0], balance.day()), `${a.account} updated`,
         (s) => p.restore(s, "savings", a));
     }, actionRow(balance, "Update"), balance.file),
-    onMac ? el("button", { class: "secondary wide apart", type: "button", onclick: () => topUpSheet(id) },
+    canRemind ? el("button", { class: "secondary wide apart", type: "button", onclick: () => topUpSheet(id) },
       a.topUp ? `Next top-up ${formatDay(topUpDays(a.topUp, 1)[0])}` : "Remind me to top up") : null,
-    el("button", { class: `secondary wide ${onMac ? "below" : "apart"}`, type: "button",
+    el("button", { class: `secondary wide ${canRemind ? "below" : "apart"}`, type: "button",
       onclick: () => finish((s) => p.remove(s, "savings", id), `${a.account} removed`, (s) => p.restore(s, "savings", a)) }, "Remove account"),
   ].filter(Boolean));
 }

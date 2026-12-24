@@ -6,6 +6,7 @@ import { formatMoney, formatUnits, formatDay, formatChange, formatPercent, money
 import { plan, bigMoves, dueTopUp, answerTopUp, topUpQuestion } from "./reminders.js";
 import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
 import { guideOnce } from "./guide.js";
+import { followKeyboard } from "./keyboard.js";
 import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, sheetError } from "./sheets.js";
 
 const REFRESH = 5 * 60_000;
@@ -203,7 +204,7 @@ export async function finish(change, message, undo, kind) {
   setTimeout(() => cell?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }), 360); // once it has unfolded
 }
 
-/* Theme: follows the computer until you pick one. */
+/* Theme: follows the device until you pick one. */
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (state.theme ? state.theme === "dark" : systemDark.matches);
@@ -221,10 +222,10 @@ function applyTheme() {
 /* Notifications */
 
 let planned = "[]";
-/** Hands macOS the reminders to come, whenever they've changed. */
+/** Hands the device the reminders to come, whenever they've changed. */
 async function remind() {
-  if (!store.onMac) return;
-  store.stayOpen(Boolean(state.alerts.moves)).catch(() => {});
+  if (!store.canRemind) return;
+  if (store.onMac) store.stayOpen(Boolean(state.alerts.moves)).catch(() => {});
   const reminders = plan(state);
   const text = JSON.stringify(reminders);
   if (text === planned) return;
@@ -256,7 +257,7 @@ async function settle(id, answer) {
 
 /** Acts on whatever was chosen on notifications, including the one that started the app. */
 async function takeAnswers() {
-  if (!store.onMac) return;
+  if (!store.canRemind) return;
   for (const { id, action } of await store.takeAnswers().catch(() => [])) {
     const [kind, item, day] = id.split(":");
     const account = kind.startsWith("topup") && state.savings.find((a) => a.id === item);
@@ -299,6 +300,7 @@ async function refresh() {
 /* Start */
 
 document.documentElement.classList.toggle("see-through", store.seeThrough);
+if (store.onPhone) followKeyboard();
 $("add").append(icons.add());
 setIcon($("settings"), icons.settings(), "Settings");
 $("settings").onclick = () => settingsSheet();
@@ -328,6 +330,8 @@ function wake() {
   refresh();
 }
 window.addEventListener("focus", wake);
+// A phone app that comes back to the front may only say this.
+document.addEventListener("visibilitychange", () => document.hidden || wake());
 setInterval(wake, 60_000);
 setInterval(() => store.onMac && lookForUpdate(), 6 * 3_600_000);
 

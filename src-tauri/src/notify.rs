@@ -1,11 +1,11 @@
-//! Notifications on a Mac. Reminders are handed to macOS with their dates, so
-//! it shows them on time even while the app is closed. Nothing goes online.
+//! Notifications on a Mac or iPhone. Reminders are handed to the system with
+//! their dates, so it shows them on time even while the app is closed. Nothing goes online.
 
 use serde::{Deserialize, Serialize};
 
-/// A notification for a set time, in the computer's own time zone.
+/// A notification for a set time, in the device's own time zone.
 #[derive(Deserialize)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
 pub struct Reminder {
     pub id: String,
     /// Which buttons it has: `topup`, `topup-open`, `deposit` or `move`.
@@ -20,23 +20,23 @@ pub struct Reminder {
 
 /// What the person chose on a notification: a button, or `open` for a click on the notification itself.
 #[derive(Serialize)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
 pub struct Answer {
     pub id: String,
     pub action: String,
 }
 
-#[cfg(target_os = "macos")]
-pub use mac::*;
+#[cfg(target_vendor = "apple")]
+pub use apple::*;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(target_vendor = "apple"))]
 pub use other::*;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(target_vendor = "apple"))]
 mod other {
     use super::{Answer, Reminder};
 
-    const ONLY_MAC: &str = "Notifications work only on a Mac for now.";
+    const ONLY_APPLE: &str = "Notifications work only on a Mac or iPhone for now.";
 
     pub fn start() {}
     pub fn on_answer(_: impl Fn(bool) + Send + 'static) {}
@@ -44,18 +44,18 @@ mod other {
         Vec::new()
     }
     pub fn allow() -> Result<bool, String> {
-        Err(ONLY_MAC.into())
+        Err(ONLY_APPLE.into())
     }
     pub fn plan(_: &[Reminder]) -> Result<(), String> {
-        Err(ONLY_MAC.into())
+        Err(ONLY_APPLE.into())
     }
     pub fn now(_: &str, _: &str, _: &str, _: &str) -> Result<(), String> {
-        Err(ONLY_MAC.into())
+        Err(ONLY_APPLE.into())
     }
 }
 
-#[cfg(target_os = "macos")]
-mod mac {
+#[cfg(target_vendor = "apple")]
+mod apple {
     use super::{Answer, Reminder};
     use block2::{DynBlock, RcBlock};
     use objc2::{
@@ -254,7 +254,7 @@ mod mac {
         match answer.recv_timeout(Duration::from_secs(10)) {
             Ok(None) => Ok(()),
             Ok(Some(message)) => Err(message),
-            Err(_) => Err("macOS didn’t answer.".into()),
+            Err(_) => Err("The system didn’t answer.".into()),
         }
     }
 }
