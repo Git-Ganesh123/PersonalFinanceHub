@@ -98,6 +98,20 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
     update::install(&app).await
 }
 
+/// iOS shortens the page by the clock and the home bar, which leaves a blank strip at the bottom.
+/// The page leaves room for both itself.
+#[cfg(target_os = "ios")]
+fn fill_screen(app: &AppHandle) {
+    use objc2::{msg_send, runtime::AnyObject};
+    const NEVER: isize = 2; // UIScrollViewContentInsetAdjustmentNever
+    let Some(window) = app.get_webview_window("main") else { return };
+    let _ = window.with_webview(|webview| unsafe {
+        let webview = webview.inner().cast::<AnyObject>();
+        let scroll: *mut AnyObject = msg_send![webview, scrollView];
+        let _: () = msg_send![scroll, setContentInsetAdjustmentBehavior: NEVER];
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     notify::start();
@@ -123,6 +137,8 @@ pub fn run() {
         ])
         .setup(|app| {
             let app = app.handle().clone();
+            #[cfg(target_os = "ios")]
+            fill_screen(&app);
             #[cfg(mobile)]
             {
                 let app = app.clone();
