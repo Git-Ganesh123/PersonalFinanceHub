@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "The window may be dragged. Nothing else is granted to the page: no network, shell or file access.",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

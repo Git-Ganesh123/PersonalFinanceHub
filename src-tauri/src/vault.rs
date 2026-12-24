@@ -1,0 +1,180 @@
+//! The one file this app writes: your portfolio, encrypted.
+//!
+//! The file is sealed with XChaCha20-Poly1305. Its key is random, is made on
+//! the first save, and lives in the operating system's keychain, never on disk
+//! beside the data.
+
+use chacha20poly1305::{
+    aead::{Aead, AeadCore, KeyInit, OsRng, Payload},
+    XChaCha20Poly1305, XNonce,
+};
+use std::{fs, io::Write, path::Path};
+
+const FILE: &str = "portfolio.bin";
+const MAGIC: &[u8] = b"PFH1";
+const NONCE_LEN: usize = 24;
+
+pub trait KeyStore {
+    fn get(&self) -> Result<Option<Vec<u8>>, String>;
+    fn set(&self, key: &[u8]) -> Result<(), String>;
+}
+
+pub struct SystemKeychain;
+
+impl SystemKeychain {
+    fn entry() -> Result<keyring::Entry, String> {
+        keyring::Entry::new("Finance Hub", "portfolio-key").map_err(|e| e.to_string())
+    }
+}
+
+impl KeyStore for SystemKeychain {
+    fn get(&self) -> Result<Option<Vec<u8>>, String> {
+        match Self::entry()?.get_secret() {
+            Ok(key) => Ok(Some(key)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(format!("The keychain didn't unlock: {e}")),
+        }
+    }
+
+    fn set(&self, key: &[u8]) -> Result<(), String> {
+        Self::entry()?
+            .set_secret(key)
+            .map_err(|e| format!("The keychain didn't accept the key: {e}"))
+    }
+}
+
+pub fn load(dir: &Path, keys: &dyn KeyStore) -> Result<Option<String>, String> {
+    let sealed = match fs::read(dir.join(FILE)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.to_string()),
+    };
+    let key = keys.get()?.ok_or("The key is missing from the keychain.")?;
+    open(&key, &sealed).map(Some)
+}
+
+pub fn save(dir: &Path, keys: &dyn KeyStore, data: &str) -> Result<(), String> {
+    let path = dir.join(FILE);
+    let key = match keys.get()? {
+        Some(key) => key,
+        // Never replace a file we can't read with one under a new key.
+        None if path.exists() => return Err("The key is missing from the keychain.".into()),
+        None => {
+            let key = XChaCha20Poly1305::generate_key(&mut OsRng).to_vec();
+            keys.set(&key)?;
+            key
+        }
+    };
+    let sealed = seal(&key, data)?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    write_private(&path, &sealed).map_err(|e| e.to_string())
+}
+
+fn cipher(key: &[u8]) -> Result<XChaCha20Poly1305, String> {
+    XChaCha20Poly1305::new_from_slice(key).map_err(|_| "The keychain key is damaged.".into())
+}
+
+fn seal(key: &[u8], data: &str) -> Result<Vec<u8>, String> {
+    let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+    let payload = Payload { msg: data.as_bytes(), aad: MAGIC };
+    let body = cipher(key)?
+        .encrypt(&nonce, payload)
+        .map_err(|_| "Encryption failed.")?;
+    Ok([MAGIC, nonce.as_slice(), &body].concat())
+}
+
+fn open(key: &[u8], sealed: &[u8]) -> Result<String, String> {
+    const DAMAGED: &str = "The portfolio file is damaged or was made with another key.";
+    let rest = sealed.strip_prefix(MAGIC).ok_or(DAMAGED)?;
+    if rest.len() < NONCE_LEN {
+        return Err(DAMAGED.into());
+    }
+    let (nonce, body) = rest.split_at(NONCE_LEN);
+    let payload = Payload { msg: body, aad: MAGIC };
+    let plain = cipher(key)?
+        .decrypt(XNonce::from_slice(nonce), payload)
+        .map_err(|_| DAMAGED)?;
+    String::from_utf8(plain).map_err(|_| DAMAGED.into())
+}
+
+/// Writes to a temporary file, then swaps it in, so a crash can't leave a half-written portfolio.
+fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    #[derive(Default)]
+    struct FakeKeychain(RefCell<Option<Vec<u8>>>);
+    impl KeyStore for FakeKeychain {
+        fn get(&self) -> Result<Option<Vec<u8>>, String> {
+            Ok(self.0.borrow().clone())
+        }
+        fn set(&self, key: &[u8]) -> Result<(), String> {
+            *self.0.borrow_mut() = Some(key.to_vec());
+            Ok(())
+        }
+    }
+
+    fn temp(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("pfh-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    #[test]
+    fn round_trips_and_hides_the_contents() {
+        let (dir, keys) = (temp("round"), FakeKeychain::default());
+        assert_eq!(load(&dir, &keys), Ok(None));
+        save(&dir, &keys, "Example Bank 5000").unwrap();
+        save(&dir, &keys, "Example Bank 6000").unwrap();
+        assert_eq!(load(&dir, &keys).unwrap().unwrap(), "Example Bank 6000");
+        let raw = fs::read(dir.join(FILE)).unwrap();
+        assert!(!raw.windows(7).any(|w| w == b"Example"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(dir.join(FILE)).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[test]
+    fn a_missing_key_never_overwrites_the_file() {
+        let (dir, keys) = (temp("missing"), FakeKeychain::default());
+        save(&dir, &keys, "keep me").unwrap();
+        let before = fs::read(dir.join(FILE)).unwrap();
+        let empty = FakeKeychain::default();
+        assert!(load(&dir, &empty).is_err());
+        assert!(save(&dir, &empty, "{}").is_err());
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), before);
+    }
+
+    #[test]
+    fn tampering_and_wrong_keys_are_rejected() {
+        let (dir, keys) = (temp("tamper"), FakeKeychain::default());
+        save(&dir, &keys, "numbers").unwrap();
+        let mut raw = fs::read(dir.join(FILE)).unwrap();
+        let other = XChaCha20Poly1305::generate_key(&mut OsRng);
+        assert!(open(&other, &raw).is_err());
+        *raw.last_mut().unwrap() ^= 1;
+        fs::write(dir.join(FILE), raw).unwrap();
+        assert!(load(&dir, &keys).is_err());
+        assert!(open(&other, b"PFH1short").is_err());
+    }
+}

@@ -1,3 +1,88 @@
+<div align="center">
+
+<img src="docs/icon.svg" width="112" alt="">
+
 # Finance Hub
 
-A private desktop hub for your shares, ETFs and term deposits. The app is on its way.
+Your shares, ETFs and term deposits as one quiet number.<br>
+A private desktop app with no account and no login.
+
+[Build it](#build-your-own) · [How it stays private](#how-it-stays-private) · [Make it yours](#make-it-yours)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/hub-dark.png">
+  <img src="docs/hub-light.png" width="270" alt="The hub: a portfolio total, with Shares opened to show two companies">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/graph-dark.png">
+  <img src="docs/graph-light.png" width="270" alt="A share's price over a year, with what it's worth and the gain">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/deposit-dark.png">
+  <img src="docs/deposit-light.png" width="270" alt="A term deposit with a slider that predicts its value on a later day">
+</picture>
+
+<sub>The holdings shown are made up.</sub>
+
+</div>
+
+## What it does
+
+- **One total.** Open the app and there it is. Click Shares, ETFs or Term deposits to see what's inside.
+- **Live prices and graphs.** Pick a company by name and its price keeps itself up to date. Graphs cover a day, a week, a month, a year or 5 years.
+- **Term deposit predictions.** Slide to any day before maturity to see what the deposit will have grown to.
+- **Sell in two clicks.** Say how many you sold. If you slip, press Undo.
+- **Hide the numbers.** The eye button swaps every amount for dots when someone's nearby.
+- **Light and dark.** It follows your computer until you choose.
+
+## How it stays private
+
+| | |
+|---|---|
+| **Where your numbers live** | In one file on your computer, encrypted with XChaCha20-Poly1305. The key is random and sits in your system keychain (Keychain on a Mac). |
+| **What goes online** | Price lookups to Yahoo Finance, and nothing else. They carry a ticker, a currency pair, or what you type in the company search. How much you own is never sent. |
+| **What it asks for** | No name, email, bank login or account. There are no analytics. |
+
+Yahoo can still see which tickers your internet address looks up. Anyone using your computer while you're signed in can open the app, so lock your screen when you walk away.
+
+The network code is all in [`market.rs`](src-tauri/src/market.rs) and the encryption is all in [`vault.rs`](src-tauri/src/vault.rs). Both are short enough to read.
+
+## Build your own
+
+You need [Node.js](https://nodejs.org) 20 or later, [Rust](https://rustup.rs), and the [system tools Tauri lists](https://v2.tauri.app/start/prerequisites/) for your computer.
+
+```sh
+git clone https://github.com/Git-Ganesh123/PersonalFinanceHub.git
+cd PersonalFinanceHub
+npm install
+npm run build
+```
+
+The app lands in `src-tauri/target/release/bundle`. On a Mac, drag **Finance Hub** from the `macos` folder to Applications.
+
+While you're changing things, use `npm run dev` to run it and `npm test` to check the sums. Run `cargo test` inside `src-tauri` to check the encryption and price reading.
+
+## Make it yours
+
+| To change | Edit |
+|---|---|
+| Currency and number format | [`src/config.js`](src/config.js) |
+| Colours, light and dark | The top of [`src/style.css`](src/style.css) |
+| How anything is worked out | [`src/portfolio.js`](src/portfolio.js) |
+| Where prices come from | [`src-tauri/src/market.rs`](src-tauri/src/market.rs) |
+| The icon | [`icon.svg`](src-tauri/icons/icon.svg), then make a PNG of it and run `npx tauri icon` |
+
+The interface is plain HTML, CSS and JavaScript, with no framework and no build step. The window and everything behind it is [Tauri](https://tauri.app).
+
+## Good to know
+
+- Yahoo's price service is free but unofficial. Prices can run late, often by 20 minutes on the ASX, and the service could change. If it stops answering, the app keeps the last prices it had.
+- Overseas shares are converted at the current exchange rate, including the price you paid. Gains on older overseas purchases are approximate.
+- Buying more of something merges it with what you hold. Selling part of it keeps your average cost.
+- Term deposits use simple interest over the actual days, on a 365-day year, paid at maturity. A deposit counts as the amount you put in until the day it matures. Your bank's figure may differ slightly.
+- The key never leaves your keychain, so copying the file to another computer won't open it there.
+- Nothing here is financial or tax advice.
+
+## Licence
+
+[MIT](LICENSE). The bundled typeface, [Instrument Sans](https://github.com/Instrument/instrument-sans), has its own [open licence](src/fonts/OFL.txt).

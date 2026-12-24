@@ -1,0 +1,24 @@
+[package]
+name = "personal-finance-hub"
+version = "1.0.0"
+description = "A quiet, offline desktop hub for your shares, ETFs and term deposits."
+license = "MIT"
+edition = "2021"
+rust-version = "1.80"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["native-tls", "platform-verifier", "gzip"] }
+chacha20poly1305 = "0.10"
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "s"
+strip = true

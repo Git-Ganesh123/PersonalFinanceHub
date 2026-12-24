@@ -1,0 +1,16 @@
+{
+  "name": "personal-finance-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A quiet, offline desktop hub for your shares, ETFs and term deposits.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
