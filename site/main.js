@@ -21,6 +21,27 @@ $(".theme").addEventListener("click", () => {
 systemDark.addEventListener("change", showTheme);
 showTheme();
 
+/* Banknote engraving, the same drawing as src/engraving.js in the app. */
+function ring(radius, swell, petals, turns, ripple = 0, ripples = 0) {
+  const steps = petals * 20;
+  return Array.from({ length: turns }, (_, turn) => {
+    const shift = (2 * Math.PI * turn) / turns;
+    const points = Array.from({ length: steps }, (_, step) => {
+      const angle = (2 * Math.PI * step) / steps;
+      const r = radius + swell * Math.sin(petals * angle + shift) + ripple * Math.sin(ripples * angle - shift);
+      return `${Math.round(500 + r * Math.cos(angle))} ${Math.round(500 + r * Math.sin(angle))}`;
+    });
+    return `<path d="M${points.join("L")}Z"/>`;
+  }).join("");
+}
+const engrave = (node, lines) => { node.innerHTML = `<svg viewBox="0 0 1000 1000">${lines}</svg>`; };
+const PETALS = { share: 6, etf: 9, saving: 5, deposit: 12 };
+for (const node of $$(".seal")) engrave(node, ring(330, 130, PETALS[node.dataset.kind], 4));
+const fade = [0, 1, 2, 3].map((n) => `<stop offset="${n / 3}"/>`).join("");
+engrave($(".rosette"),
+  `<defs><linearGradient id="engraving" gradientUnits="userSpaceOnUse" x1="60" y1="120" x2="940" y2="880">${fade}</linearGradient></defs>`
+  + ring(400, 72, 12, 12, 16, 36) + ring(262, 62, 12, 10) + ring(140, 46, 8, 8));
+
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /* Magnetic buttons: lean a few pixels toward a nearby mouse, then settle back.
