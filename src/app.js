@@ -2,10 +2,10 @@ import * as p from "./portfolio.js";
 import * as store from "./store.js";
 import * as live from "./live.js";
 import { $, el, icons, segments, glide, calm } from "./dom.js";
-import { formatMoney, formatUnits, formatDay, formatChange, formatPercent, moneyParts } from "./format.js";
+import { formatMoney, formatUnits, formatDay, formatChange, formatPercent, formatShare, moneyParts } from "./format.js";
 import { plan, bigMoves, dueTopUp, answerTopUp, topUpQuestion } from "./reminders.js";
 import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
-import { guideOnce } from "./guide.js";
+import { guide, guideOnce } from "./guide.js";
 import { followKeyboard } from "./keyboard.js";
 import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, sheetError } from "./sheets.js";
 
@@ -14,6 +14,7 @@ const HIDDEN = "•••••";
 
 let state = p.EMPTY;
 let view = "all"; // "all", or the one group that's open
+const wide = matchMedia("(min-width: 860px)"); // the same width as the wide layout in style.css
 let menu = null;
 let menuKinds = "";
 
@@ -89,11 +90,15 @@ function render() {
   const dark = isDark();
   setIcon($("theme"), dark ? icons.sun() : icons.moon(), dark ? "Use light mode" : "Use dark mode");
 
+  renderMix(kinds, totals);
+
   const first = (kinds.length || sales.length) && document.querySelector(".empty");
   const focused = document.activeElement?.dataset?.focus;
   glide($("cells"), () =>
     $("cells").replaceChildren(...questions(), ...kinds.map((k) => cell(k, totals[k.id])),
-      ...(sales.length ? [salesCell(sales)] : kinds.length ? [] : [empty()])));
+      ...(kinds.length || sales.length ? [] : [empty()]),
+      ...p.KINDS.filter((k) => !kinds.includes(k)).map(addCell),
+      ...(sales.length ? [salesCell(sales)] : [])));
   if (focused) document.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
 
   $("dock").hidden = !kinds.length && !sales.length;
@@ -124,19 +129,42 @@ function renderMenu(kinds) {
   menu = segments($("menu"), "Show", [["all", "All"], ...kinds.map((k) => [k.id, k.short])], view === "sales" ? "all" : view, show);
 }
 
+/** With room to spare, every group is open until you pick one. */
+const isOpen = (id) => view === id || (view === "all" && wide.matches);
+
 /** Opens one group and closes the others, keeping the menu and the cells in step. */
 function show(id) {
   view = id;
   if (menuKinds) menu.select(id === "sales" ? "all" : id);
   for (const head of document.querySelectorAll(".cell-head")) {
-    head.setAttribute("aria-expanded", String(head.dataset.focus === id));
+    head.setAttribute("aria-expanded", String(isOpen(head.dataset.focus)));
   }
 }
 
 function empty() {
   return el("div", { class: "empty" },
-    el("p", {}, "Shares, ETFs, savings and term deposits you add will show here."),
-    el("button", { class: "primary", type: "button", onclick: () => addSheet() }, "Add an investment"));
+    el("p", {}, "Add the first thing you own. You can add as many as you like."));
+}
+
+/** A quiet way in for each kind you don't hold yet. */
+const addCell = ({ id, add }) =>
+  el("button", { class: "cell add-cell", type: "button", "data-move": id, "data-focus": id, onclick: () => addSheet(id) },
+    icons.add(), el("span", {}, add));
+
+/** How the total is split, shown where there's room for it. */
+function renderMix(kinds, totals) {
+  const parts = kinds.filter((k) => totals[k.id] > 0);
+  $("mix").hidden = state.hidden || parts.length < 2;
+  if ($("mix").hidden) return $("mix").replaceChildren();
+  const bar = parts.map(({ id }) => {
+    const part = el("span", { "data-kind": id });
+    part.style.flexGrow = totals[id] / totals.all;
+    return part;
+  });
+  $("mix").replaceChildren(
+    el("div", { class: "mix-bar", "aria-hidden": "true" }, bar),
+    el("ul", {}, parts.map(({ id, label }) =>
+      el("li", {}, el("span", { class: "mix-dot", "data-kind": id }), label, el("span", { class: "number" }, formatShare(totals[id] / totals.all))))));
 }
 
 const ROWS = { share: holdingRow, etf: holdingRow, saving: savingRow, deposit: depositRow };
@@ -158,7 +186,7 @@ function group(id, label, number, rows) {
     el("h2", {},
       el("button", {
         class: "cell-head", type: "button", "data-focus": id,
-        "aria-expanded": String(view === id), "aria-controls": `items-${id}`,
+        "aria-expanded": String(isOpen(id)), "aria-controls": `items-${id}`,
         onclick: () => show(view === id ? "all" : id),
       }, el("span", {}, label), icons.chevron(), number)),
     el("div", { class: "fold", id: `items-${id}` }, el("div", { class: "fold-inner" }, el("div", { class: "items" }, rows))));
@@ -199,7 +227,7 @@ export async function finish(change, message, undo, kind) {
   if (!(await commit(change, message, undo))) return;
   if ($("sheet").firstChild === mine) $("sheet").close(); // another may have opened during a slow save
   $("cells").getBoundingClientRect(); // settles the new cell first, so it unfolds rather than snaps
-  show(kind ?? view);
+  show(wide.matches ? "all" : kind ?? view);
   const cell = kind && document.querySelector(`[data-move="${kind}"]`);
   setTimeout(() => cell?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }), 360); // once it has unfolded
 }
@@ -308,6 +336,8 @@ if (store.onPhone) {
 }
 $("add").append(icons.add());
 setIcon($("settings"), icons.settings(), "Settings");
+setIcon($("help"), icons.help(), "How to use Finance Hub");
+$("help").onclick = () => guide();
 $("settings").onclick = () => settingsSheet();
 $("update").onclick = () => updateSheet();
 $("add").onclick = () => addSheet(p.KINDS.some((k) => k.id === view) ? view : undefined);
@@ -316,6 +346,7 @@ $("theme").onclick = async () => {
   if (await commit((s) => ({ ...s, theme: isDark() ? "light" : "dark" }))) applyTheme();
 };
 systemDark.addEventListener("change", () => { applyTheme(); render(); });
+wide.addEventListener("change", () => show(view));
 $("retry").onclick = start;
 document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n" && !$("sheet").open && !$("hub").hidden) {
@@ -346,11 +377,11 @@ async function start() {
   } catch (error) {
     $("problem-text").textContent = String(error);
     $("problem").hidden = false;
-    for (const id of ["settings", "hide", "theme", "add", "hub", "dock"]) $(id).hidden = true;
+    for (const id of ["help", "settings", "hide", "theme", "add", "hub", "dock"]) $(id).hidden = true;
     return;
   }
   $("problem").hidden = true;
-  for (const id of ["settings", "hide", "theme", "add", "hub"]) $(id).hidden = false;
+  for (const id of ["help", "settings", "hide", "theme", "add", "hub"]) $(id).hidden = false;
   applyTheme();
   render();
   enter();

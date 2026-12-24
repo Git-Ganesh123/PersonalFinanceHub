@@ -9,10 +9,10 @@ export const EMPTY = {
 };
 
 export const KINDS = [
-  { id: "share", label: "Shares", short: "Shares" },
-  { id: "etf", label: "ETFs", short: "ETFs" },
-  { id: "saving", label: "Savings", short: "Savings" },
-  { id: "deposit", label: "Term deposits", short: "Deposits" },
+  { id: "share", label: "Shares", short: "Shares", add: "Add a share" },
+  { id: "etf", label: "ETFs", short: "ETFs", add: "Add an ETF" },
+  { id: "saving", label: "Savings", short: "Savings", add: "Add a savings account" },
+  { id: "deposit", label: "Term deposits", short: "Deposits", add: "Add a term deposit" },
 ];
 
 const cents = (dollars) => Math.round(Number((dollars * 100).toPrecision(15)));

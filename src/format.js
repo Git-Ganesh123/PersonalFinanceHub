@@ -16,6 +16,9 @@ export const formatChange = (cents) => sign(cents) + formatMoney(Math.abs(cents)
 export const formatUnits = (n) => units.format(n);
 export const formatPercent = (ratio) => sign(ratio) + percent.format(Math.abs(ratio));
 
+/** A part of a whole, such as 24%. */
+export const formatShare = (ratio) => ratio.toLocaleString(LOCALE, { style: "percent", maximumFractionDigits: ratio < 0.1 ? 1 : 0 });
+
 /** Prices keep the currency they trade in. Those under $1 get up to 4 decimals. */
 export function formatPrice(n, currency) {
   // Yahoo's codes for hundredths, such as GBp, aren't real currency codes.

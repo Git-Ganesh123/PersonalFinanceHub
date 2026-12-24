@@ -5,7 +5,7 @@ import { $, el, icons, calm } from "./dom.js";
 import { showSheet, resize } from "./sheets.js";
 import { DEVICE, onPhone } from "./store.js";
 
-const SEEN = "guide-seen";
+const SEEN = "guide-seen-2"; // counts up when there's enough new to show it again
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 
 const PRESS = onPhone ? "Tap" : "Click";
@@ -98,7 +98,7 @@ export function guide({ instant = false } = {}) {
   }
 
   showSheet("How to use Finance Hub", null,
-    [art, count, title, words, el("div", { class: "steps" }, dots, back, next)], { instant, focus: next });
+    [art, count, title, words, el("div", { class: "steps" }, dots, back, next)], { instant, focus: next, center: true });
   fill(0);
   localStorage.setItem(SEEN, "1");
 }

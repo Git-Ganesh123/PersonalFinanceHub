@@ -19,11 +19,12 @@ import { now, shown, finish, unitWord, tone } from "./app.js";
 const sheet = $("sheet");
 let opened = 0; // rises with each sheet, so late answers for an old one are dropped
 
-export function showSheet(title, subtitle, content, { instant = false, focus } = {}) {
+export function showSheet(title, subtitle, content, { instant = false, focus, center = false } = {}) {
   opened++;
   const from = document.activeElement;
   opener = { id: from?.dataset?.focus, group: from?.closest?.(".cell")?.dataset.move };
   sheet.classList.toggle("instant", instant);
+  sheet.classList.toggle("center", center);
   sheet.replaceChildren(
     el("div", { class: "sheet-head" },
       el("div", {}, el("h2", { id: "sheet-title", tabindex: -1 }, title), subtitle ? el("p", { class: "note" }, subtitle) : null),
