@@ -23,6 +23,12 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      # Browsers keep files for a while. A new address for each version means a
+      # new page can never be shown with an old stylesheet.
+      - name: Stamp file addresses with this version
+        run: |
+          sed -i -E "s#(href|src)=\"([a-z/-]+\.(css|js|webp))\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" site/index.html
+          grep -q "styles.css?v=${GITHUB_SHA::8}" site/index.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
