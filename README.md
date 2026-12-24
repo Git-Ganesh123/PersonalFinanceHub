@@ -32,7 +32,7 @@ A private desktop app with no account and no login.
 - **Live prices and graphs.** Pick a company by name and its price keeps itself up to date. Graphs cover a day, a week, a month, a year, 5 years or any length you choose.
 - **Term deposit predictions.** Slide to any day before maturity to see what the deposit will have grown to.
 - **Profit and loss.** Record a sale and see what it made or lost, for each one and overall.
-- **Savings from over 100 Australian banks.** Pick the bank and the account. Update the balance by typing it, or from the transaction file your bank lets you download. Some accounts show what they ask for each month to earn the bonus rate.
+- **Savings from about 100 Australian banks.** Pick the bank and the account. Update the balance by typing it, or from the transaction file your bank lets you download. Some accounts show what they ask for each month to earn the bonus rate.
 - **Reminders you answer with one click** (Mac). “Did you put $20 into your saver?” Yes adds it, No asks again tomorrow. Others warn you when a term deposit is about to end or a price moves sharply. All are off until you turn them on.
 - **Hide the numbers.** The eye button swaps every amount for dots when someone's nearby.
 - **Light and dark.** It follows your computer until you choose.
