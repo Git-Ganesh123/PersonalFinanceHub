@@ -36,15 +36,18 @@ test("selling part keeps the average cost, selling all removes it", () => {
   assert.equal(s.holdings[0].units, 6);
   assert.equal(s.holdings[0].cost, 15_000);
   s = p.sell(s, id, 6);
-  assert.deepEqual(s.holdings, []);
+  assert.deepEqual(p.itemsOf(s, "share"), []);
   assert.equal(p.totals(s).all, 0);
+  s = p.buy(s, { kind: "share", name: "Example Co", units: 1, paid: 40 });
+  assert.equal(s.holdings.length, 1);
+  assert.equal(s.holdings[0].cost, 4_000);
 });
 
 test("fractional units don't leave dust behind", () => {
   let s = p.buy(p.EMPTY, { kind: "etf", name: "Fund", units: 0.3, paid: 100 });
   const { id } = s.holdings[0];
   s = p.sell(p.sell(s, id, 0.1), id, 0.2);
-  assert.deepEqual(s.holdings, []);
+  assert.deepEqual(p.itemsOf(s, "etf"), []);
 });
 
 test("cents round the way a person would", () => {
@@ -105,4 +108,51 @@ test("a deposit's prediction grows evenly and stops at maturity", () => {
   assert.equal(p.depositOn(d, p.addDays("2026-01-01", 28)), 1_003_452);
   assert.equal(p.depositOn(d, "2027-01-01"), p.depositAtMaturity(d));
   assert.equal(p.depositOn(d, "2030-01-01"), p.depositAtMaturity(d));
+});
+
+test("undo removes one trade and leaves later ones alone", () => {
+  let s = p.sell(start(), start().holdings[0].id, 1); // an id that isn't there changes nothing
+  assert.equal(p.itemsOf(s, "share")[0].units, 10);
+  s = p.sell(s, s.holdings[0].id, 4, "sale");
+  s = p.buy(s, { id: "more", kind: "share", name: "Example Co", units: 5, paid: 30 });
+  assert.equal(s.holdings[0].units, 11);
+  assert.equal(p.removeTrade(s, "sale").holdings[0].units, 15);
+  assert.equal(p.removeTrade(s, "sale").holdings[0].cost, 40_000);
+  const one = p.buy(p.EMPTY, { id: "only", kind: "etf", name: "Fund", units: 1, paid: 1 });
+  assert.deepEqual(p.removeTrade(one, "only").holdings, []);
+});
+
+test("totals don't depend on the order trades are listed in", () => {
+  const s = p.sell(start(), "none", 1);
+  let t = p.sell(s, s.holdings[0].id, 4);
+  t = p.buy(t, { kind: "share", name: "Example Co", units: 5, paid: 30 });
+  const shuffled = structuredClone(t);
+  shuffled.holdings[0].trades.reverse();
+  const after = (x) => p.sell(x, x.holdings[0].id, 1).holdings[0];
+  assert.equal(after(shuffled).cost, after(t).cost);
+  assert.equal(p.sell(t, t.holdings[0].id, 99).holdings[0].units, 0);
+});
+
+test("an overseas purchase costs what the exchange rate was then", () => {
+  const s = p.buy(p.EMPTY, { kind: "share", name: "US Co", symbol: "USCO", currency: "USD", units: 2, paid: 100, price: 150, fx: 1.5, paidFx: 1.25, date: "2020-01-02" });
+  assert.equal(s.holdings[0].cost, 25_000);
+  assert.equal(p.holdingGain(s.holdings[0]), 20_000);
+  assert.equal(p.boughtOn(s.holdings[0]), "2020-01-02");
+});
+
+test("an old purchase doesn't reset a price you keep yourself", () => {
+  let s = p.setPrice(start(), "none", 1);
+  s = p.buy(s, { kind: "share", name: "Example Co", units: 1, paid: 3, date: "2019-05-01" });
+  assert.equal(s.holdings[0].price, 25);
+});
+
+test("version 1 files open with nothing lost, and newer ones are refused", () => {
+  const old = { version: 1, hidden: true, theme: "dark", deposits: [], holdings: [{ id: "a", kind: "share", name: "Co", symbol: null, currency: null, units: 3, cost: 900, price: 4, fx: 1 }] };
+  const s = p.upgrade(old);
+  assert.deepEqual(p.upgrade(old), s);
+  assert.equal(s.version, 2);
+  assert.equal(s.hidden, true);
+  assert.equal(p.totals(s).all, 1_200);
+  assert.equal(p.sell(s, "a", 1).holdings[0].cost, 600);
+  assert.throws(() => p.upgrade({ ...old, version: 3 }));
 });

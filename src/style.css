@@ -16,9 +16,19 @@
   --ink: light-dark(oklch(0.24 0.035 262), oklch(0.96 0.008 258));
   --quiet: light-dark(oklch(0.45 0.03 262), oklch(0.77 0.02 262));
   --on-ink: light-dark(oklch(0.985 0.004 258), oklch(0.21 0.035 262));
-  --cell: light-dark(oklch(1 0 0 / 0.58), oklch(1 0 0 / 0.065));
-  --glass: light-dark(oklch(0.99 0.005 262 / 0.66), oklch(0.28 0.03 266 / 0.62));
-  --sheet: light-dark(oklch(0.985 0.006 270 / 0.92), oklch(0.235 0.03 268 / 0.92));
+  --orb-cool: light-dark(oklch(0.83 0.085 245), oklch(0.44 0.11 252));
+  --orb-rose: light-dark(oklch(0.89 0.07 350), oklch(0.4 0.1 330));
+  --ground:
+    radial-gradient(110% 55% at 90% 106%, var(--sky-low), transparent 72%) no-repeat,
+    radial-gradient(75% 38% at 4% 66%, var(--orb-rose), transparent 72%) no-repeat,
+    radial-gradient(80% 42% at 96% 22%, var(--orb-cool), transparent 72%) no-repeat,
+    linear-gradient(in oklab 172deg, var(--sky-top), var(--sky-mid) 72%) no-repeat;
+
+  /* Glass: brighter where light lands, clearer below, with a lit rim. */
+  --cell: linear-gradient(165deg, light-dark(oklch(1 0 0 / 0.56), oklch(1 0 0 / 0.15)), light-dark(oklch(1 0 0 / 0.26), oklch(1 0 0 / 0.045)));
+  --rim: linear-gradient(140deg, light-dark(oklch(1 0 0), oklch(1 0 0 / 0.55)), light-dark(oklch(1 0 0 / 0.25), oklch(1 0 0 / 0.06)) 35% 65%, light-dark(oklch(1 0 0 / 0.85), oklch(1 0 0 / 0.28)));
+  --glass: light-dark(oklch(1 0 0 / 0.34), oklch(0.3 0.03 266 / 0.34));
+  --sheet: light-dark(oklch(0.985 0.006 270 / 0.68), oklch(0.24 0.035 268 / 0.62));
   --raised: light-dark(oklch(1 0 0), oklch(0.31 0.03 268));
   --thumb: light-dark(oklch(1 0 0 / 0.95), oklch(1 0 0 / 0.16));
   --well: light-dark(oklch(0.45 0.04 262 / 0.09), oklch(1 0 0 / 0.075));
@@ -47,9 +57,7 @@ html { height: 100%; background: var(--sky-mid); }
 body {
   height: 100%; overflow: hidden;
   display: flex; flex-direction: column;
-  background:
-    radial-gradient(120% 60% at 85% 108%, var(--sky-low), transparent 75%) no-repeat,
-    linear-gradient(in oklab 172deg, var(--sky-top), var(--sky-mid) 72%) no-repeat;
+  background: var(--ground);
   color: var(--ink);
   font: 400 1rem/1.45 "Instrument Sans", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -71,11 +79,22 @@ path:not([fill]) { fill: none; }
 
 .glass {
   background: var(--glass);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(14px) saturate(1.8);
+  backdrop-filter: blur(14px) saturate(1.8);
   border: 1px solid transparent;
-  box-shadow: inset 0 1px 0 var(--sheen), inset 0 0 0 1px var(--line), 0 8px 24px var(--shade);
+  box-shadow: inset 0 0 0 1px var(--line), 0 8px 28px var(--shade);
 }
+.cell, .dock .glass { position: relative; }
+.cell::after, .dock .glass::after {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: var(--rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+
+/* On a Mac the page thins out, so the blurred desktop comes through it. */
+.see-through, .see-through body { background: none; }
+.see-through body::before { content: ""; position: fixed; inset: 0; z-index: -1; opacity: 0.58; background: var(--ground); }
 
 .total-number, .today, .price, .facts dd, .sheet-head h2 { user-select: text; -webkit-user-select: text; }
 
@@ -110,7 +129,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; s
 .cells { display: grid; gap: 10px; }
 .cell {
   border: 1px solid transparent; border-radius: 22px; overflow: hidden; background: var(--cell);
-  box-shadow: inset 0 1px 0 var(--sheen), inset 0 0 0 1px var(--line), 0 4px 16px var(--shade);
+  box-shadow: 0 6px 22px var(--shade);
 }
 .cell-head {
   width: 100%; min-height: 62px; padding-inline: 18px;
@@ -195,7 +214,10 @@ dialog {
   opacity: 0; transform: translateY(12px);
   transition: transform 150ms ease-out, opacity 150ms ease-out, overlay 150ms allow-discrete, display 150ms allow-discrete;
 }
-dialog.glass { background: var(--sheet); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8); }
+dialog.glass {
+  background: var(--sheet); -webkit-backdrop-filter: blur(32px) saturate(1.9); backdrop-filter: blur(32px) saturate(1.9);
+  box-shadow: inset 0 1px 0 var(--sheen), inset 0 0 0 1px var(--line), 0 12px 40px var(--shade);
+}
 dialog[open] { opacity: 1; transform: none; transition-duration: 400ms, 200ms, 400ms, 400ms; transition-timing-function: var(--ease), ease-out; }
 dialog::backdrop { background: light-dark(oklch(0.3 0.05 262 / 0.22), oklch(0.08 0.02 262 / 0.5)); opacity: 0; transition: opacity 200ms ease-out, overlay 200ms allow-discrete, display 200ms allow-discrete; }
 dialog[open]::backdrop { opacity: 1; }
@@ -203,6 +225,9 @@ dialog[open]::backdrop { opacity: 1; }
   dialog[open] { opacity: 0; transform: translateY(40%); }
   dialog[open]::backdrop { opacity: 0; }
 }
+/* The hub slips out of focus behind an open sheet. */
+#hub, .dock { transition: filter 200ms ease-out; }
+body:has(dialog[open]) :is(#hub, .dock) { filter: blur(6px); }
 dialog.resizing { overflow: hidden; }
 dialog.instant, dialog.instant::backdrop { transition: none; }
 .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -312,9 +337,10 @@ input[type="range"]::-webkit-slider-thumb {
 }
 @media (prefers-reduced-transparency: reduce) {
   :root {
-    --cell: light-dark(oklch(0.995 0.002 262), oklch(0.26 0.025 266));
-    --glass: var(--cell); --sheet: var(--cell);
+    --glass: light-dark(oklch(0.995 0.002 262), oklch(0.26 0.025 266));
+    --cell: var(--glass); --sheet: var(--glass);
   }
+  .see-through body::before { opacity: 1; }
 }
 @media (max-width: 370px) {
   .dock { gap: 6px; }

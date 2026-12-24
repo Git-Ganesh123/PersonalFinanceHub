@@ -1,7 +1,8 @@
 // All the arithmetic, with no screen code. Money is kept in whole cents, so
 // the rows on screen always add up to the totals above them.
 
-export const EMPTY = { version: 1, hidden: false, theme: null, holdings: [], deposits: [] };
+export const VERSION = 2;
+export const EMPTY = { version: VERSION, hidden: false, theme: null, holdings: [], deposits: [] };
 
 export const KINDS = [
   { id: "share", label: "Shares", short: "Shares" },
@@ -59,17 +60,71 @@ export const purchaseCost = (units, price, fx = 1) => cents(units * price * fx);
 const sameHolding = (h, { kind, name, symbol }) =>
   h.symbol || symbol ? h.symbol === symbol : h.kind === kind && sameName(h.name, name);
 
-/** Buying more of something you already hold adds to it, at the newest price. */
+/**
+ * Works out units and cost from a holding's trades. Trades replay by when they
+ * were entered, with the id settling ties, so the result never depends on the
+ * order of the list. A sale takes its share of the average cost.
+ */
+function tally(h) {
+  const trades = [...h.trades].sort((a, b) => a.made - b.made || (a.id < b.id ? -1 : 1));
+  let units = 0;
+  let cost = 0;
+  for (const trade of trades) {
+    const next = Math.max(tidyUnits(units + trade.units), 0);
+    if (trade.units > 0) cost += trade.cost;
+    else cost = next && units ? Math.round((cost * next) / units) : 0;
+    units = next;
+  }
+  return { ...h, trades, units, cost };
+}
+
+const changeHolding = (state, id, change) => ({
+  ...state, holdings: state.holdings.map((h) => (h.id === id ? change(h) : h)),
+});
+
+let last = 0;
+/** The time in milliseconds, nudged so that no two trades share one. */
+const stamp = () => (last = Math.max(Date.now(), last + 1));
+
+/**
+ * Buying more of something you already hold adds to it. `paid` is per unit in
+ * the currency it trades in, and `paidFx` is the exchange rate when you bought.
+ */
 export function buy(state, purchase) {
-  const { kind, name, symbol = null, currency = null, units, paid, price = paid, fx = 1 } = purchase;
-  const cost = purchaseCost(units, paid, fx);
+  const { kind, name, symbol = null, currency = null, units, paid, date = null, price = paid, fx = 1, paidFx = fx, id = newId() } = purchase;
+  const trade = { id, made: stamp(), date, units, cost: purchaseCost(units, paid, paidFx) };
   const held = state.holdings.find((h) => sameHolding(h, { kind, name, symbol }));
-  const holdings = held
-    ? state.holdings.map((h) =>
-        h === held ? { ...h, units: tidyUnits(h.units + units), cost: h.cost + cost, price, fx } : h,
-      )
-    : [...state.holdings, { id: newId(), kind, name: name.trim(), symbol, currency, units, cost, price, fx }];
+  // An older purchase says nothing about what a holding you price yourself is worth now.
+  const now = held?.units && date && !symbol ? {} : { price, fx };
+  if (held) return changeHolding(state, held.id, (h) => tally({ ...h, ...now, trades: [...h.trades, trade] }));
+  const holding = tally({ id: newId(), kind, name: name.trim(), symbol, currency, price, fx, trades: [trade] });
+  return { ...state, holdings: [...state.holdings, holding] };
+}
+
+/** A holding stays in the file once it's all sold, but `itemsOf` and the totals leave it out. */
+export function sell(state, id, units, tradeId = newId()) {
+  const trade = { id: tradeId, made: stamp(), date: toDay(), units: -units };
+  return changeHolding(state, id, (h) => tally({ ...h, trades: [...h.trades, trade] }));
+}
+
+/** Undoes one buy or sale, wherever it is. */
+export function removeTrade(state, tradeId) {
+  const holdings = state.holdings
+    .map((h) => (h.trades.some((t) => t.id === tradeId) ? tally({ ...h, trades: h.trades.filter((t) => t.id !== tradeId) }) : h))
+    .filter((h) => h.trades.length);
   return { ...state, holdings };
+}
+
+/** The earliest day you said you bought it, or null. */
+export const boughtOn = (h) =>
+  h.trades.filter((t) => t.units > 0 && t.date).map((t) => t.date).sort()[0] ?? null;
+
+/** Brings a saved file up to the current shape. Throws for one from a newer app. */
+export function upgrade(saved) {
+  if (saved.version > VERSION) throw "These numbers were saved by a newer Finance Hub. Update the app to open them.";
+  const holdings = saved.holdings.map((h) =>
+    h.trades ? h : { ...h, trades: [{ id: `${h.id}-0`, made: 0, date: null, units: h.units, cost: h.cost }] });
+  return { ...EMPTY, ...saved, version: VERSION, holdings };
 }
 
 /** Applies fresh prices: a Map from symbol to { price, previous, at, fx }. */
@@ -85,26 +140,13 @@ export function changeToday(state, today = toDay()) {
   return sum(traded, (h) => holdingValue(h) - cents(h.units * h.previous * h.fx));
 }
 
-/** Selling part of a holding keeps its average cost. Selling all of it removes it. */
-export function sell(state, id, units) {
-  const holdings = state.holdings.flatMap((h) => {
-    if (h.id !== id) return [h];
-    const left = tidyUnits(h.units - units);
-    if (left <= 0) return [];
-    return [{ ...h, units: left, cost: Math.round((h.cost * left) / h.units) }];
-  });
-  return { ...state, holdings };
-}
-
-export function setPrice(state, id, price) {
-  return { ...state, holdings: state.holdings.map((h) => (h.id === id ? { ...h, price } : h)) };
-}
+export const setPrice = (state, id, price) => changeHolding(state, id, (h) => ({ ...h, price }));
 
 /* Term deposits */
 
-export function openDeposit(state, { bank, amount, rate, months, start }) {
+export function openDeposit(state, { bank, amount, rate, months, start, id = newId() }) {
   const deposit = {
-    id: newId(),
+    id,
     bank: bank.trim(),
     amount: cents(amount),
     rate,
@@ -116,6 +158,11 @@ export function openDeposit(state, { bank, amount, rate, months, start }) {
 
 export function closeDeposit(state, id) {
   return { ...state, deposits: state.deposits.filter((d) => d.id !== id) };
+}
+
+/** Puts back a deposit that was closed by mistake. */
+export function reopenDeposit(state, deposit) {
+  return { ...closeDeposit(state, deposit.id), deposits: [...closeDeposit(state, deposit.id).deposits, deposit] };
 }
 
 export const isMatured = (d, today = toDay()) => d.end <= today;
@@ -140,7 +187,7 @@ export const depositValue = (d, today = toDay()) =>
 /* Totals */
 
 export function itemsOf(state, kind) {
-  return kind === "deposit" ? state.deposits : state.holdings.filter((h) => h.kind === kind);
+  return kind === "deposit" ? state.deposits : state.holdings.filter((h) => h.kind === kind && h.units > 0);
 }
 
 export function totals(state, today = toDay()) {

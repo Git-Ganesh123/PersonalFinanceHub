@@ -1,6 +1,12 @@
 {
   "identifier": "main",
-  "description": "The window may be dragged. Nothing else is granted to the page: no network, shell or file access.",
-  "windows": ["main"],
-  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+  "description": "The window may be dragged and switched between light and dark. Nothing else is granted to the page: no network, shell or file access.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-set-theme"
+  ]
 }

@@ -21,10 +21,9 @@ export const shown = (text) => (state.hidden ? HIDDEN : text);
 
 let queue = Promise.resolve();
 /** Resolves to true, or to false when nothing was saved. */
-export function commit(change, message) {
+export function commit(change, message, undo) {
   queue = queue.then(async () => {
-    const before = state;
-    const next = change(before);
+    const next = change(state);
     try {
       await store.save(next);
     } catch (error) {
@@ -35,10 +34,7 @@ export function commit(change, message) {
     }
     state = next;
     render();
-    if (message) {
-      const { holdings, deposits } = before;
-      toast(message, () => commit((s) => ({ ...s, holdings, deposits })));
-    }
+    if (message) toast(message, undo && (() => commit(undo)));
     return true;
   });
   return queue;
@@ -79,7 +75,7 @@ function render() {
 
   const change = p.changeToday(state);
   // The line keeps its place while empty, so nothing below it moves.
-  $("today").hidden = !state.holdings.some((h) => h.symbol);
+  $("today").hidden = !state.holdings.some((h) => h.symbol && h.units);
   $("today").className = `today ${tone(change)}`;
   $("today").textContent = change === null || state.hidden ? "" : `${formatChange(change)} today`;
 
@@ -167,9 +163,9 @@ function depositRow(d) {
 }
 
 /** Makes the change, then closes the sheet and opens the group it belongs to. A failed save leaves the sheet as it was. */
-export async function finish(change, message, kind) {
+export async function finish(change, message, undo, kind) {
   const mine = $("sheet").firstChild;
-  if (!(await commit(change, message))) return;
+  if (!(await commit(change, message, undo))) return;
   if ($("sheet").firstChild === mine) $("sheet").close(); // another may have opened during a slow save
   $("cells").getBoundingClientRect(); // settles the new cell first, so it unfolds rather than snaps
   show(kind ?? view);
@@ -185,6 +181,7 @@ function applyTheme() {
   // Every color would fade at its own speed, so transitions sit this one out.
   root.classList.add("still");
   root.dataset.theme = state.theme ?? "";
+  store.setWindowTheme(state.theme);
   root.getBoundingClientRect();
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("still")));
 }
@@ -193,7 +190,7 @@ function applyTheme() {
 
 let refreshed = 0;
 async function refresh() {
-  const symbols = [...new Set(state.holdings.map((h) => h.symbol).filter(Boolean))];
+  const symbols = [...new Set(state.holdings.filter((h) => h.symbol && h.units).map((h) => h.symbol))];
   if (!symbols.length || document.hidden || Date.now() - refreshed < REFRESH - 1000) return;
   refreshed = Date.now();
   const quotes = await live.latestAll(symbols);
@@ -206,6 +203,7 @@ async function refresh() {
 
 /* Start */
 
+document.documentElement.classList.toggle("see-through", store.seeThrough);
 $("add").append(icons.add());
 $("add").onclick = () => addSheet(view === "all" ? undefined : view);
 $("hide").onclick = () => commit((s) => ({ ...s, hidden: !s.hidden }));
@@ -235,7 +233,7 @@ setInterval(wake, 60_000);
 
 async function start() {
   try {
-    state = { ...p.EMPTY, ...(await store.load()) };
+    state = p.upgrade((await store.load()) ?? p.EMPTY);
   } catch (error) {
     $("problem-text").textContent = String(error);
     $("problem").hidden = false;

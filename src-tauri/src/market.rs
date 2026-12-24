@@ -52,6 +52,12 @@ pub struct Quote {
 }
 
 #[derive(Debug, PartialEq, Serialize)]
+pub struct Close {
+    currency: String,
+    price: f64,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
 pub struct Match {
     symbol: String,
     name: String,
@@ -66,6 +72,19 @@ pub fn quote(symbol: &str, range: Range) -> Result<Quote, String> {
     let (span, interval) = range.query();
     let url = format!("{HOST}/v8/finance/chart/{}", encode(symbol));
     parse_quote(&get(&url, &[("range", span), ("interval", interval)])?)
+}
+
+/// The last close before a moment, looking back far enough to pass any holiday.
+pub fn close(symbol: &str, until: i64) -> Result<Close, String> {
+    if !is_symbol(symbol) {
+        return Err(NOT_FOUND.into());
+    }
+    let from = (until - 10 * 86_400).to_string();
+    let url = format!("{HOST}/v8/finance/chart/{}", encode(symbol));
+    let params = [("period1", from.as_str()), ("period2", &until.to_string()), ("interval", "1d")];
+    let found = parse_quote(&get(&url, &params)?)?;
+    let (_, price) = found.points.into_iter().rfind(|(at, _)| *at < until).ok_or(NOT_FOUND)?;
+    Ok(Close { currency: found.currency, price })
 }
 
 pub fn search(query: &str) -> Result<Vec<Match>, String> {
@@ -213,6 +232,9 @@ mod tests {
             println!("{} points, {} now, {:?} before", q.points.len(), q.price, q.previous);
         }
         println!("{:?}", quote("USDAUD=X", Range::Day).map(|q| q.price));
+        let old = close("CBA.AX", 1_578_009_600).unwrap(); // the end of 2 January 2020
+        assert!((old.price - 79.88).abs() < 1.0 || (old.price - 80.31).abs() < 1.0);
+        println!("{old:?} {:?}", close("USDAUD=X", 1_578_009_600));
         println!("{:?}", search("vanguard australian shares").unwrap());
         assert_eq!(quote("NOPE123.AX", Range::Day), Err(NOT_FOUND.into()));
     }

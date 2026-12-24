@@ -32,6 +32,11 @@ fn quote(symbol: String, range: market::Range) -> Result<market::Quote, String> 
 }
 
 #[tauri::command(async)]
+fn close(symbol: String, until: i64) -> Result<market::Close, String> {
+    market::close(&symbol, until)
+}
+
+#[tauri::command(async)]
 fn search(query: String) -> Result<Vec<market::Match>, String> {
     market::search(&query)
 }
@@ -39,7 +44,7 @@ fn search(query: String) -> Result<Vec<market::Match>, String> {
 fn main() {
     tauri::Builder::default()
         .manage(Lock(Mutex::new(())))
-        .invoke_handler(tauri::generate_handler![load, save, quote, search])
+        .invoke_handler(tauri::generate_handler![load, save, quote, close, search])
         .run(tauri::generate_context!())
         .expect("could not start Finance Hub");
 }

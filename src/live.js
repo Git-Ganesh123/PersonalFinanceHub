@@ -27,6 +27,18 @@ export async function latest(symbol, rates = new Map()) {
   return { price: quote.price, previous: quote.previous, at: quote.at, currency: quote.currency, fx };
 }
 
+/** What a ticker closed at on a day, or on the last trading day before it, and the exchange rate then. */
+export async function closing(symbol, day) {
+  const [y, m, d] = day.split("-").map(Number);
+  const until = Math.floor(new Date(y, m - 1, d + 1) / 1000);
+  const { price, currency } = await ask("close", { symbol, until });
+  const whole = HUNDREDTHS[currency] ?? currency;
+  const scale = whole === currency ? 1 : 0.01;
+  if (whole === CURRENCY) return { price, currency, fx: scale };
+  const rate = await ask("close", { symbol: `${whole}${CURRENCY}=X`, until });
+  return { price, currency, fx: rate.price * scale };
+}
+
 /** Fresh prices for every ticker that answers. The rest keep their last price. */
 export async function latestAll(symbols) {
   const rates = new Map();

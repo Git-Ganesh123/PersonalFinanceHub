@@ -252,69 +252,96 @@ export function addSheet(kind = "share", options = {}) {
 }
 
 function holdingForm(kind) {
-  let match = null;
-  let quote = null;
+  let match = null; // the company picked from the search
+  let quote = null; // its price now
+  let past = null; // its price and exchange rate on the day it was bought, if that's given
+  let status = null;
   let filled = false; // whether the price in the box is ours, not typed
-  let looking = null; // the price lookup under way
+  let looking = null; // the lookup under way
+  let asked = 0;
 
-  const name = companyField(kind, (picked, status) => { looking = look(picked, status); });
-  async function look(picked, status) {
+  const name = companyField(kind, (picked, line) => {
     match = picked;
-    quote = null;
+    status = line;
+    quote = past = null;
     if (filled) price.input.value = "";
     filled = false;
-    setCurrency(null);
-    if (!picked) return;
-    status.textContent = `${picked.symbol} · finding the price…`;
+    price.caption.textContent = "Price you paid each";
+    looking = picked && look();
+  });
+  const units = field(kind === "share" ? "Number of shares" : "Number of units", positive("Enter a number above 0."), NUMBER);
+  const price = field("Price you paid each", positive("Enter a price above 0."), NUMBER);
+  const date = field("Date bought (optional)", (value) => {
+    if (date.input.validity.badInput) throw "Enter the whole date, or clear it.";
+    if (value > p.toDay()) throw "Choose today or an earlier day.";
+    return value || null;
+  }, { type: "date", max: p.toDay() });
+  price.input.addEventListener("input", () => { filled = false; });
+  date.input.addEventListener("change", () => {
+    past = null;
+    if (match) looking = look();
+  });
+  const cost = el("b", {}, formatMoney(0));
+
+  /** Finds the price now and, for an earlier day, the price and exchange rate then. */
+  async function look() {
+    const mine = ++asked;
+    const { symbol } = match;
+    const day = date.peek();
+    status.textContent = `${symbol} · finding the price…`;
+    let found;
     try {
-      const found = await live.latest(picked.symbol);
-      if (match !== picked) return;
-      quote = found;
-      status.textContent = `${picked.symbol} · ${formatPrice(found.price, found.currency)} now`;
-      setCurrency(found.currency);
-      if (!price.input.value) {
-        price.input.value = String(Number(found.price.toFixed(4)));
-        price.input.dispatchEvent(new Event("input"));
-        filled = true;
-      }
+      found = quote ?? await live.latest(symbol);
     } catch (error) {
-      if (match !== picked) return;
+      if (mine !== asked) return;
       match = null;
       status.textContent = `${live.explain(error)} Add it anyway and keep its price up to date yourself.`;
+      return;
+    }
+    const then = day && day < p.toDay() ? await live.closing(symbol, day).catch(() => null) : null;
+    if (mine !== asked) return;
+    quote = found;
+    past = then;
+    const foreign = found.currency !== CURRENCY;
+    if (foreign) price.caption.textContent = `Price each (${found.currency})`;
+    status.textContent = [
+      `${symbol} · ${formatPrice(found.price, found.currency)} now`,
+      then ? `, ${formatPrice(then.price, then.currency)} on ${formatDay(day)}` : "",
+      foreign && day && day < p.toDay() && !then ? ". No exchange rate for that day, so today’s is used." : "",
+    ].join("");
+    if (!price.input.value || filled) {
+      price.input.value = String(Number((then ?? found).price.toFixed(4)));
+      price.input.dispatchEvent(new Event("input"));
+      filled = true;
     }
     update();
   }
-  const units = field(kind === "share" ? "Number of shares" : "Number of units", positive("Enter a number above 0."), NUMBER);
-  const price = field("Price you paid each", positive("Enter a price above 0."), NUMBER);
-  price.input.addEventListener("input", () => { filled = false; });
-  const cost = el("b", {}, formatMoney(0));
-
-  function setCurrency(currency) {
-    price.caption.textContent = currency && currency !== CURRENCY ? `Price each (${currency})` : "Price you paid each";
-  }
   function update() {
-    cost.textContent = formatMoney(p.purchaseCost(units.peek() ?? 0, price.peek() ?? 0, quote?.fx));
+    cost.textContent = formatMoney(p.purchaseCost(units.peek() ?? 0, price.peek() ?? 0, (past ?? quote)?.fx));
   }
 
   const node = form(async () => {
-    if (match && !quote) {
-      const button = node.querySelector("[type=submit]");
+    const button = node.querySelector("[type=submit]");
+    const mine = opened;
+    for (let wait = null; wait !== looking;) {
+      wait = looking;
+      const linked = match;
       button.textContent = "Wait…";
-      const mine = opened;
-      await looking;
-      if (mine !== opened || !node.isConnected) return; // closed or switched away: that's a cancel
+      await wait;
       button.textContent = "Add";
-      if (!match) return; // the lookup failed, and the note under the name says so
+      if (mine !== opened || !node.isConnected) return; // closed or switched away: that's a cancel
+      if (linked && !match) return; // the lookup failed, and the note under the name says so
     }
-    const values = readAll(name, units, price);
+    const values = readAll(name, units, price, date);
     if (!values) return;
-    const [n, u, paid] = values;
-    const linked = match && quote ? { symbol: match.symbol, ...quote } : {};
+    const [n, u, paid, day] = values;
+    const id = crypto.randomUUID();
+    const linked = match && quote ? { symbol: match.symbol, ...quote, paidFx: (past ?? quote).fx } : {};
     await finish((s) => {
-      const bought = p.buy(s, { kind, name: n, units: u, paid, ...linked });
-      return quote && match ? p.applyQuotes(bought, new Map([[match.symbol, quote]])) : bought;
-    }, `${n} added`, kind);
-  }, name.node, el("div", { class: "pair" }, units.node, price.node), submitRow("Total", cost));
+      const bought = p.buy(s, { id, kind, name: n, units: u, paid, date: day, ...linked });
+      return linked.symbol ? p.applyQuotes(bought, new Map([[linked.symbol, quote]])) : bought;
+    }, `${n} added`, (s) => p.removeTrade(s, id), kind);
+  }, name.node, el("div", { class: "pair" }, units.node, price.node), date.node, submitRow("Total", cost));
   node.addEventListener("input", update);
   return node;
 }
@@ -343,7 +370,9 @@ function depositForm() {
     const values = readAll(bank, amount, rate, months, start);
     if (!values) return;
     const [b, a, r, m, s] = values;
-    await finish((all) => p.openDeposit(all, { bank: b, amount: a, rate: r, months: m, start: s }), `${b} added`, "deposit");
+    const id = crypto.randomUUID();
+    await finish((all) => p.openDeposit(all, { id, bank: b, amount: a, rate: r, months: m, start: s }), `${b} added`,
+      (all) => p.closeDeposit(all, id), "deposit");
   }, bank.node, el("div", { class: "pair" }, amount.node, rate.node),
     el("div", { class: "pair" }, months.node, start.node), submitRow("At maturity", result));
   node.addEventListener("input", () => {
@@ -367,7 +396,10 @@ export function holdingSheet(id) {
   const percent = h.cost ? ` (${formatPercent(gain / h.cost)})` : "";
   const word = unitWord(h, 2);
 
-  showSheet(h.name, h.symbol, [
+  const since = p.boughtOn(h);
+  const subtitle = [h.symbol, since && `since ${formatDay(since)}`].filter(Boolean).join(" · ");
+
+  showSheet(h.name, subtitle, [
     h.symbol ? priceGraph(h) : ownPrice(h),
     facts(
       ["Worth", shown(formatMoney(p.holdingValue(h)))],
@@ -438,7 +470,8 @@ function ownPrice(h) {
   price.input.value = now().hidden ? "" : String(h.price);
   return form(async () => {
     const values = readAll(price);
-    if (values) await finish((s) => p.setPrice(s, h.id, values[0]), `${h.name} price updated`);
+    if (values) await finish((s) => p.setPrice(s, h.id, values[0]), `${h.name} price updated`,
+      (s) => p.setPrice(s, h.id, h.price));
   }, actionRow(price, "Update"));
 }
 
@@ -462,7 +495,8 @@ function sellForm(h, word) {
     if (!values) return;
     const [n] = values;
     const message = n === h.units ? `${h.name} sold` : `Sold ${shown(formatUnits(n))} ${h.name}`;
-    await finish((s) => p.sell(s, h.id, n), message);
+    const id = crypto.randomUUID();
+    await finish((s) => p.sell(s, h.id, n, id), message, (s) => p.removeTrade(s, id));
   }, actionRow(units, "Sell", all));
 }
 
@@ -488,7 +522,7 @@ export function depositSheet(id) {
       [matured ? "Matured" : "Matures", formatDay(d.end)],
     ),
     el("button", { class: "secondary wide", type: "button",
-      onclick: () => finish((s) => p.closeDeposit(s, d.id), `${d.bank} removed`) },
+      onclick: () => finish((s) => p.closeDeposit(s, d.id), `${d.bank} removed`, (s) => p.reopenDeposit(s, d)) },
       matured ? "Money withdrawn, remove it" : "Remove deposit"),
   ].filter(Boolean));
 }
