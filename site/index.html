@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Finance Hub: your investments in one number</title>
   <meta name="description" content="A private, open source Mac app for your shares, ETFs and term deposits. No account, and your holdings stay on your computer.">
-  <meta name="theme-color" content="#d9e8f3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0b1720" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#d2e4fe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#13244a" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="Finance Hub">
   <meta property="og:description" content="Shares, ETFs and term deposits in one number. Private, open source, on your Mac.">
   <meta property="og:type" content="website">
@@ -17,6 +17,7 @@
     // Set a saved theme before first paint. Without one, the page follows the system.
     try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
   </script>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="typography.css">
   <link rel="stylesheet" href="styles.css">
@@ -26,7 +27,7 @@
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="top">
-    <a class="name" href="#top">Finance Hub</a>
+    <a class="name" href="#top"><img src="icon.svg" width="32" height="32" alt="">Finance Hub</a>
     <button class="theme glass" type="button" aria-label="Switch to dark mode">
       <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1"/></svg>
       <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/></svg>
@@ -48,13 +49,13 @@
           <h1>All your investments in one number.</h1>
           <p>A private Mac app for your shares, ETFs and term deposits. Open it, see your total, get on with your day.</p>
           <a class="button" href="https://github.com/Git-Ganesh123/PersonalFinanceHub" data-magnet><span>View the code</span></a>
-          <p class="status">The first version is still being built.</p>
+          <p class="status">The Mac download is on its way.</p>
         </div>
 
         <div class="app glass" role="group" aria-label="Example portfolio with made-up holdings">
           <div class="app-total">
             <p class="type-ui muted">Portfolio</p>
-            <p class="type-total type-number" data-total>$48,763.02</p>
+            <p class="type-total type-number" data-total>$48,537.40</p>
           </div>
           <div class="cats">
             <div class="cat">
@@ -80,11 +81,11 @@
             </div>
             <div class="cat">
               <h2><button type="button" aria-expanded="false" aria-controls="c-td">
-                <span class="type-name">Term deposits</span><span class="type-number">$10,225.62</span>
+                <span class="type-name">Term deposits</span><span class="type-number">$10,000.00</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
               </button></h2>
               <div class="fold" id="c-td"><div><ul>
-                <li><span class="who"><b title="Example Bank">Example Bank</b><small>12 months at 4.50%</small></span><span class="type-number">$10,225.62</span></li>
+                <li><span class="who"><b title="Example Bank">Example Bank</b><small>12 months at 4.50%</small></span><span class="type-number">$10,000.00</span></li>
               </ul></div></div>
             </div>
           </div>
@@ -134,6 +135,25 @@
       </div>
     </section>
 
+    <section class="screens wrap" id="screens">
+      <h2 class="big">The whole app is this simple.</h2>
+      <ul class="shots" tabindex="0" aria-label="Screenshots of the app">
+          <li>
+            <img class="on-light" src="images/hub-light.webp" width="800" height="1400" loading="lazy" alt="The app’s main screen: a portfolio total, with Shares opened to show two holdings">
+            <img class="on-dark" src="images/hub-dark.webp" width="800" height="1400" loading="lazy" alt="The app’s main screen: a portfolio total, with Shares opened to show two holdings">
+          </li>
+          <li>
+            <img class="on-light" src="images/graph-light.webp" width="800" height="1400" loading="lazy" alt="A share’s price over a year, with what it’s worth, the gain and a way to sell">
+            <img class="on-dark" src="images/graph-dark.webp" width="800" height="1400" loading="lazy" alt="A share’s price over a year, with what it’s worth, the gain and a way to sell">
+          </li>
+          <li>
+            <img class="on-light" src="images/deposit-light.webp" width="800" height="1400" loading="lazy" alt="A term deposit with a slider that predicts its value on a later day">
+            <img class="on-dark" src="images/deposit-dark.webp" width="800" height="1400" loading="lazy" alt="A term deposit with a slider that predicts its value on a later day">
+          </li>
+      </ul>
+      <p class="note">Real screens from the app, with example holdings.</p>
+    </section>
+
     <section class="privacy wrap" id="privacy">
       <h2 class="big">Your numbers stay on your Mac.</h2>
       <div class="split">
@@ -160,7 +180,7 @@
 
     <section class="build wrap" id="build">
       <h2 class="big">Make it your own.</h2>
-      <p>The code is open source. With Node and Rust installed, you can build your own version.</p>
+      <p>The code is open source. With Node and Rust installed, you can build your own version. The <a href="https://github.com/Git-Ganesh123/PersonalFinanceHub#build-your-own">build steps</a> are short.</p>
       <div class="clone">
         <code tabindex="0">git clone https://github.com/Git-Ganesh123/PersonalFinanceHub.git</code>
         <button class="button" type="button" data-copy data-magnet><span>Copy command</span></button>

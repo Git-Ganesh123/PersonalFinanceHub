@@ -21,12 +21,14 @@
   --hover: light-dark(#0f1c260d, #ffffff12);
   --shadow: light-dark(#16405a2e, #00000080);
 
-  --sky: light-dark(#d9e8f3, #0b1720);
-  --sky-blue: light-dark(#8fc0ee, #174a76);
-  --sky-pale: light-dark(#f6efe6, #1d3a55);
-  --sky-warm: light-dark(#ffc498, #8a4a28);
+  --sky: light-dark(oklch(0.915 0.04 258), oklch(0.235 0.06 262));
+  --sky-blue: light-dark(oklch(0.8 0.09 256), oklch(0.36 0.1 260));
+  --sky-pale: light-dark(oklch(0.94 0.035 335), oklch(0.27 0.06 310));
+  --sky-warm: light-dark(oklch(0.88 0.09 60), oklch(0.45 0.1 42));
 
-  --series: light-dark(#1669bd, #5fb0f5);
+  /* The app's own gain and loss colors. The sign beside the price says the same thing. */
+  --up: light-dark(oklch(0.46 0.105 158), oklch(0.82 0.13 158));
+  --down: light-dark(oklch(0.5 0.165 22), oklch(0.77 0.125 22));
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --gutter: clamp(1.25rem, 5vw, 4rem);
@@ -62,6 +64,7 @@ button { color: inherit; background: none; border: 0; padding: 0; cursor: pointe
 
 /* Top bar and menu */
 .top { position: absolute; z-index: 2; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; max-width: 76rem; margin-inline: auto; padding: 1rem var(--gutter); }
+.name img { margin-inline-end: 0.625rem; }
 .name { font-weight: var(--weight-semibold); text-decoration: none; min-height: 2.75rem; display: flex; align-items: center; }
 .theme { width: 2.75rem; height: 2.75rem; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--glass-edge); }
 .theme svg { grid-area: 1 / 1; width: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: opacity 300ms var(--ease), scale 300ms var(--ease), filter 300ms var(--ease); }
@@ -129,6 +132,8 @@ figure { margin-block-start: 3.5rem; }
 figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.25rem 2rem; }
 .read { display: flex; align-items: baseline; gap: 0.75rem; }
 .plot { position: relative; height: clamp(16rem, 34vw, 26rem); margin-block: 1rem; touch-action: pan-y; }
+.plot { --series: var(--up); }
+.plot[data-trend="down"] { --series: var(--down); }
 .plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .plot text { fill: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .grid-line { stroke: var(--line); }
@@ -154,14 +159,20 @@ figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; ali
 .worth { display: block; font-size: clamp(2.75rem, 1.5rem + 4.6vw, 5rem); line-height: 1.05; letter-spacing: -0.03em; font-weight: var(--weight-semibold); }
 .deposit .type-heading { margin-block-start: 0.25rem; }
 input[type="range"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 2.75rem; margin: 1.25rem 0 0; background: none; cursor: pointer; }
-input[type="range"]::-webkit-slider-runnable-track { height: 0.375rem; border-radius: 1rem; background: linear-gradient(to right, var(--solid) var(--done, 15.4%), var(--track) 0); }
-input[type="range"]::-moz-range-track { height: 0.375rem; border-radius: 1rem; background: linear-gradient(to right, var(--solid) var(--done, 15.4%), var(--track) 0); }
+input[type="range"]::-webkit-slider-runnable-track { height: 0.375rem; border-radius: 1rem; background: linear-gradient(to right, transparent var(--done, 15.4%), var(--track-rest) 0), linear-gradient(to right, #4c6796, #c0709f 45%, #ff9d5c); }
+input[type="range"]::-moz-range-track { height: 0.375rem; border-radius: 1rem; background: linear-gradient(to right, transparent var(--done, 15.4%), var(--track-rest) 0), linear-gradient(to right, #4c6796, #c0709f 45%, #ff9d5c); }
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 1.75rem; height: 1.75rem; margin-top: -0.6875rem; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0f1c2626, 0 2px 8px #0f1c2640; }
 input[type="range"]::-moz-range-thumb { width: 1.75rem; height: 1.75rem; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0f1c2626, 0 2px 8px #0f1c2640; }
-input[type="range"] { --track: light-dark(#0f1c2633, #ffffff40); border-radius: 1rem; }
+input[type="range"] { --track-rest: light-dark(#c3cddd, #46506a); border-radius: 1rem; }
 .ends { display: flex; justify-content: space-between; gap: 1rem; }
 .deposit .note, .ends { color: var(--text); }
 .deposit .note { margin-block-start: 1.5rem; }
+
+/* Screenshots */
+.screens { padding-block-start: clamp(5rem, 11vw, 9rem); }
+.shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 3vw, 2.5rem); margin-block: 3.5rem 1.5rem; }
+.shots img { display: block; width: 100%; height: auto; border-radius: 1.5rem; box-shadow: 0 0 0 1px var(--line), 0 1.5rem 3.5rem -1.75rem var(--shadow); }
+:root[data-shown="dark"] .on-light, :root:not([data-shown="dark"]) .on-dark { display: none; }
 
 /* Privacy */
 .privacy { padding-block: clamp(5rem, 11vw, 9rem); }
@@ -192,6 +203,8 @@ footer a { color: var(--text); padding-block: 0.25rem; }
   .menu { inset-block: auto calc(0.75rem + env(safe-area-inset-bottom)); max-width: calc(100% - 1.5rem); }
   .menu a { min-height: 2.75rem; padding-inline: clamp(0.5rem, 3.4vw, 1rem); }
   .split { grid-template-columns: minmax(0, 1fr); }
+  .shots { grid-template-columns: repeat(3, min(17rem, 76vw)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin-inline: calc(var(--gutter) * -1); padding: 0.25rem var(--gutter) 2rem; margin-block: 2.25rem 0; scroll-padding-inline: var(--gutter); scrollbar-width: none; }
+  .shots li { scroll-snap-align: start; }
   figcaption { flex-direction: column; } /* keeps the graph still while the price text changes */
   .ranges { width: 100%; }
   .ranges label { flex: 1 0 auto; }

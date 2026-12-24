@@ -209,6 +209,7 @@ function drawChart(animate = false) {
   svg.innerHTML = out;
   svg.setAttribute("aria-label", `Example share price: ${changeText(prices[0], NOW, range.said)}. Low ${money.format(low)}, high ${money.format(high)}.`);
   chart = { range, prices, x, y, w, h };
+  plot.dataset.trend = NOW < prices[0] ? "down" : "up";
   const next = toShape(prices, y);
   cancelAnimationFrame(bending);
   if (animate && !lessMotion.matches) {
