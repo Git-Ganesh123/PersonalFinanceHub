@@ -14,8 +14,12 @@
   --on-solid: light-dark(#ffffff, #0a1117);
   --focus: light-dark(#0b62b8, #7cc0ff);
 
-  --glass: light-dark(#ffffff94, #0f1d279c);
-  --glass-edge: light-dark(#ffffffd9, #ffffff29);
+  /* Clear glass: a thin tint, a light blur, and a rim that catches the light. */
+  --glass: light-dark(#ffffff4d, #0d182b66);
+  --menu-glass: light-dark(#f4f9ff8c, #0d182b8c);
+  --rim: light-dark(#ffffff, #ffffffa6);
+  --rim-soft: light-dark(#ffffff59, #ffffff1a);
+  --gloss: light-dark(#ffffff8c, #ffffff1f);
   --glass-solid: light-dark(#f1f7fa, #13222c);
   --marker: light-dark(#ffffff, #ffffff24);
   --hover: light-dark(#0f1c260d, #ffffff12);
@@ -24,6 +28,9 @@
   --sky: light-dark(oklch(0.915 0.04 258), oklch(0.235 0.06 262));
   --sky-blue: light-dark(oklch(0.8 0.09 256), oklch(0.36 0.1 260));
   --sky-pale: light-dark(oklch(0.94 0.035 335), oklch(0.27 0.06 310));
+  --sun-top: light-dark(#ffe3c2, #f0a06a);
+  --sun-mid: light-dark(#ffb27d, #b9503a);
+  --sun-low: light-dark(#f7a3a599, #8a3b5a99);
   --sky-warm: light-dark(oklch(0.88 0.09 60), oklch(0.45 0.1 42));
 
   /* The app's own gain and loss colors. The sign beside the price says the same thing. */
@@ -56,27 +63,47 @@ button { color: inherit; background: none; border: 0; padding: 0; cursor: pointe
 .big { font-size: clamp(2rem, 1.3rem + 2.8vw, 3.5rem); line-height: 1.08; letter-spacing: -0.025em; font-weight: var(--weight-semibold); max-width: 16ch; }
 
 .glass {
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(28px) saturate(170%);
-  backdrop-filter: blur(28px) saturate(170%);
-  box-shadow: inset 0 0 0 1px var(--glass-edge), 0 1.5rem 4rem -1.5rem var(--shadow);
+  position: relative;
+  background: linear-gradient(160deg, var(--gloss), transparent 38%), var(--glass);
+  -webkit-backdrop-filter: blur(14px) saturate(190%);
+  backdrop-filter: blur(14px) saturate(190%);
+  box-shadow: inset 0 1.5rem 2.5rem -2rem var(--rim), inset 0 -1.25rem 2rem -1.75rem var(--rim-soft), 0 1.75rem 4rem -1.75rem var(--shadow);
+}
+/* The rim: bright where light lands, nearly gone along the sides. */
+.glass::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.25px; pointer-events: none;
+  background: linear-gradient(145deg, var(--rim), var(--rim-soft) 30%, var(--rim-soft) 68%, var(--rim));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* The sun from the app icon. It sits behind the glass so there is something to see through it. */
+.stage { position: relative; }
+.sun-disc {
+  position: absolute; width: var(--sun); aspect-ratio: 1; border-radius: 50%;
+  background: linear-gradient(var(--sun-top), var(--sun-mid) 55%, transparent 55% 58.5%, var(--sun-low) 58.5%);
 }
 
 /* Top bar and menu */
 .top { position: absolute; z-index: 2; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; max-width: 76rem; margin-inline: auto; padding: 1rem var(--gutter); }
 .name img { margin-inline-end: 0.625rem; }
 .name { font-weight: var(--weight-semibold); text-decoration: none; min-height: 2.75rem; display: flex; align-items: center; }
-.theme { width: 2.75rem; height: 2.75rem; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--glass-edge); }
+.theme { width: 2.75rem; height: 2.75rem; border-radius: 50%; display: grid; place-items: center; }
 .theme svg { grid-area: 1 / 1; width: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: opacity 300ms var(--ease), scale 300ms var(--ease), filter 300ms var(--ease); }
 :root:not([data-shown="dark"]) .sun, :root[data-shown="dark"] .moon { opacity: 0; scale: 0.25; filter: blur(4px); }
 
-.menu { position: fixed; z-index: 5; inset-block-start: 1rem; left: 50%; translate: -50% 0; display: flex; padding: 0.25rem; border-radius: 2rem; font-size: var(--text-ui); font-weight: var(--weight-medium); box-shadow: inset 0 0 0 1px var(--glass-edge), 0 0.5rem 1.5rem -0.75rem var(--shadow); }
+.menu { position: fixed; z-index: 5; inset-block-start: 1rem; left: 50%; translate: -50% 0; display: flex; padding: 0.25rem; border-radius: 2rem; font-size: var(--text-ui); font-weight: var(--weight-medium); }
+/* Page text scrolls under the menu, so it keeps a little more tint. */
+.menu.glass { background: linear-gradient(160deg, var(--gloss), transparent 60%), var(--menu-glass); box-shadow: inset 0 0.5rem 0.75rem -0.5rem var(--rim-soft), 0 0.5rem 1.5rem -0.75rem var(--shadow); }
 .menu a { position: relative; display: flex; align-items: center; min-height: 2.25rem; padding-inline: 1rem; border-radius: 2rem; text-decoration: none; white-space: nowrap; }
 .menu-marker, .range-marker { position: absolute; inset-block: 0.25rem; left: 0; width: var(--w, 0); translate: var(--x, 0) 0; border-radius: 2rem; background: var(--marker); box-shadow: 0 1px 3px var(--shadow); opacity: 0; transition: translate 400ms var(--ease), width 400ms var(--ease), opacity 150ms ease-out; }
 .menu-marker.on, .range-marker.on { opacity: 1; }
 @media (hover: hover) { .menu a:hover { background: var(--hover); } }
 
 /* Opening */
+.hero, .deposits { overflow: clip; }
+.hero .sun-disc { --sun: 25rem; right: -7.5rem; bottom: -3.5rem; }
 .hero {
   background:
     radial-gradient(60% 75% at 92% 8% in oklab, var(--sky-warm), transparent 70%),
@@ -157,6 +184,8 @@ figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; ali
     var(--sky); }
 .deposits .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3rem clamp(2rem, 6vw, 6rem); align-items: center; }
 .worth { display: block; font-size: clamp(2.75rem, 1.5rem + 4.6vw, 5rem); line-height: 1.05; letter-spacing: -0.03em; font-weight: var(--weight-semibold); }
+.deposit { padding: clamp(1.5rem, 3vw, 2.5rem); border-radius: 1.75rem; }
+.deposits .sun-disc { --sun: 19rem; right: -5.5rem; top: -4.5rem; }
 .deposit .type-heading { margin-block-start: 0.25rem; }
 input[type="range"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 2.75rem; margin: 1.25rem 0 0; background: none; cursor: pointer; }
 input[type="range"]::-webkit-slider-runnable-track { height: 0.375rem; border-radius: 1rem; background: linear-gradient(to right, transparent var(--done, 15.4%), var(--track-rest) 0), linear-gradient(to right, #4c6796, #c0709f 45%, #ff9d5c); }
@@ -194,7 +223,9 @@ footer a { color: var(--text); padding-block: 0.25rem; }
 
 @media (max-width: 56rem) {
   .hero-in { grid-template-columns: minmax(0, 1fr); padding-block: 6rem 3.5rem; gap: 2.5rem; min-height: 0; }
-  .app { width: 100%; max-width: 30rem; }
+  .stage { width: 100%; max-width: 32rem; }
+  .hero .sun-disc { --sun: 20rem; right: -5rem; bottom: -2.25rem; }
+  .deposits .sun-disc { --sun: 15rem; right: -4rem; top: auto; bottom: -3.5rem; }
   .deposits .wrap { grid-template-columns: minmax(0, 1fr); }
 }
 /* On phones the menu moves to the thumb. */
@@ -228,8 +259,9 @@ footer a { color: var(--text); padding-block: 0.25rem; }
   .fold { transition: opacity 150ms ease-out !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .glass { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass, .menu.glass { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (prefers-contrast: more) {
-  :root { --text-muted: var(--text); --line: light-dark(#0f1c2680, #ffffff80); --glass: var(--glass-solid); --glass-edge: var(--text); }
+  :root { --text-muted: var(--text); --line: light-dark(#0f1c2680, #ffffff80); --glass: var(--glass-solid); --menu-glass: var(--glass-solid); --gloss: transparent; --rim: var(--text); --rim-soft: var(--text); }
+  .glass { box-shadow: none; }
 }
