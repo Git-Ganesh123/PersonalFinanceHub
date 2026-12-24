@@ -182,3 +182,11 @@ test("a savings balance counts in the total and can be updated", () => {
   assert.equal(p.remove(s, "savings", account.id).savings.length, 0);
   assert.deepEqual(p.restore(s, "savings", account).savings, [account]);
 });
+
+test("a sale saved without its price is left out of profit and loss", () => {
+  const s = start();
+  const { id } = s.holdings[0];
+  const old = p.putTrade(s, id, { id: "old", made: Date.now() + 1_000, date: "2026-12-01", units: -4 });
+  assert.equal(p.itemsOf(old, "share")[0].units, 6);
+  assert.deepEqual(p.salesOf(p.upgrade(old)), []);
+});

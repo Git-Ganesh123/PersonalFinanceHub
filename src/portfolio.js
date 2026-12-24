@@ -133,10 +133,10 @@ export const saleGain = (h, { units, price, fx = 1 }) =>
 export const putTrade = (state, id, trade) =>
   changeHolding(state, id, (h) => tally({ ...h, trades: [...h.trades, trade] }));
 
-/** Every sale and what it made or lost, latest first. */
+/** Every sale and what it made or lost, latest first. Those saved before prices were kept are left out. */
 export function salesOf(state) {
   return state.holdings
-    .flatMap((h) => replay(h.trades).sales.map(({ trade, units, cost }) =>
+    .flatMap((h) => replay(h.trades).sales.filter(({ trade }) => trade.got !== undefined).map(({ trade, units, cost }) =>
       ({ id: trade.id, made: trade.made, date: trade.date, holding: h, trade, units, cost, got: trade.got, gain: trade.got - cost })))
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.made - a.made));
 }
