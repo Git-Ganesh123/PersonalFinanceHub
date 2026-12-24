@@ -33,7 +33,7 @@ const STEPS = [
   },
   {
     title: "Open a group",
-    text: `${PRESS} Shares to see each one, and again to fold it away. The menu at the bottom does the same.`,
+    text: `${PRESS} Shares to see each one, and again to fold it away.${onPhone ? "" : " The menu at the bottom does the same."}`,
     draw(art) {
       const rows = [line("Example Energy", "$1,500"), line("Example Foods", "$900")];
       art.append(el("div", { class: "mini-group" }, line("Shares", "$2,400"), ...rows));

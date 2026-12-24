@@ -423,6 +423,32 @@ input[type="range"]::-webkit-slider-thumb {
     background: var(--quiet); opacity: 0.45;
   }
 }
+/* A phone: one bar down the side, and nothing under the clock or the home bar. */
+.phone { --rail: calc(72px + var(--safe-side)); }
+.phone .dock { display: none; }
+.phone .bar {
+  position: fixed; inset: 0 calc(8px + var(--safe-side)) 0 auto; z-index: 1; margin-block: auto; height: fit-content; min-height: 0;
+  flex-direction: column; gap: 4px; padding: 4px; border-radius: 27px;
+  background: var(--glass); -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8);
+  box-shadow: inset 0 0 0 1px var(--line), 0 8px 28px var(--shade); transition: filter 200ms ease-out;
+}
+.phone .bar .icon { width: 46px; height: 46px; border-radius: 23px; }
+.phone .bar .add {
+  width: 46px; height: 46px; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: var(--ink); color: var(--on-ink);
+}
+.phone .bar:not(:has(> .icon:not([hidden]))) { display: none; }
+.phone body:has(dialog[open]) .bar { filter: blur(6px); }
+/* Rows fade out just before the edges as they scroll. */
+.phone main {
+  margin-block: var(--safe-top) var(--safe-end); scroll-padding-block: 16px;
+  -webkit-mask: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent);
+  mask: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent);
+}
+.phone #hub { padding: 28px var(--rail) 24px calc(16px + var(--safe-side)); }
+.phone .cell-head { padding-inline: 16px; font-size: 1.0625rem; }
+.phone .cell-head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.phone .toast { bottom: calc(12px + var(--safe-end)); }
 @media (prefers-reduced-motion: reduce) {
   .fold, .thumb, .cell-head svg, .toggle > input::before, .dots span { transition: none; }
   dialog, .toast, .icon:active, .primary:active, .secondary:active, .add:active { transform: none !important; }

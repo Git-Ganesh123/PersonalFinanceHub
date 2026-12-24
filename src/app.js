@@ -300,7 +300,12 @@ async function refresh() {
 /* Start */
 
 document.documentElement.classList.toggle("see-through", store.seeThrough);
-if (store.onPhone) followKeyboard();
+if (store.onPhone) {
+  // The clock and the home bar take a phone's top and bottom, so its buttons go down the side.
+  document.documentElement.classList.add("phone");
+  document.querySelector(".bar").append($("add"));
+  followKeyboard();
+}
 $("add").append(icons.add());
 setIcon($("settings"), icons.settings(), "Settings");
 $("settings").onclick = () => settingsSheet();
@@ -341,11 +346,11 @@ async function start() {
   } catch (error) {
     $("problem-text").textContent = String(error);
     $("problem").hidden = false;
-    for (const id of ["settings", "hide", "theme", "hub", "dock"]) $(id).hidden = true;
+    for (const id of ["settings", "hide", "theme", "add", "hub", "dock"]) $(id).hidden = true;
     return;
   }
   $("problem").hidden = true;
-  for (const id of ["settings", "hide", "theme", "hub"]) $(id).hidden = false;
+  for (const id of ["settings", "hide", "theme", "add", "hub"]) $(id).hidden = false;
   applyTheme();
   render();
   enter();
