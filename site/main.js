@@ -257,6 +257,29 @@ if (!lessMotion.matches) {
   });
 }
 
+/* Product animation: plays once when it comes into view, and pauses out of view. */
+const film = $(".film video");
+const filmButton = $(".film-button");
+let filmStopped = lessMotion.matches; // true once someone pauses it, or if they prefer less motion
+if (matchMedia("(max-width: 47rem)").matches) film.poster = film.dataset.tallPoster;
+function showFilm() {
+  const state = film.ended ? "replay" : film.paused ? "play" : "pause";
+  filmButton.dataset.state = state;
+  filmButton.setAttribute("aria-label", { play: "Play animation", pause: "Pause animation", replay: "Replay animation" }[state]);
+}
+const playFilm = () => film.play().catch(showFilm); // some browsers block autoplay to save power
+["play", "pause", "ended"].forEach((name) => film.addEventListener(name, showFilm));
+filmButton.addEventListener("click", () => {
+  filmStopped = !film.paused;
+  if (film.paused) playFilm();
+  else film.pause();
+});
+new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) film.pause();
+  else if (!filmStopped && !film.ended) playFilm();
+}, { threshold: 0.5 }).observe(film);
+showFilm();
+
 /* Term deposit: $10,000 at 4.50% a year for 365 days, 183 of them already gone */
 const weeks = $("#weeks");
 function showWorth() {
