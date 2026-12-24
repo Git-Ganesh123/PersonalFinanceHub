@@ -174,7 +174,7 @@ function companyField(kind, onpick) {
       status.textContent = `${live.explain(error)} You can still add it.`;
     }
     list.replaceChildren(...matches.map((m, i) =>
-      el("li", { role: "option", title: m.name, id: `${list.id}-${i}`, "aria-selected": "false",
+      el("li", { role: "option", id: `${list.id}-${i}`, "aria-selected": "false",
         onpointerdown: (event) => event.preventDefault(), onclick: () => pick(m) },
         el("span", { class: "name" }, m.name), el("span", { class: "note" }, m.symbol))));
     active = -1;

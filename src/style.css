@@ -93,6 +93,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; s
 #hub { padding: 16px var(--edge) var(--dock); container-type: inline-size; }
 
 /* The one number. Its size follows its length, so it always fits on one line. */
+.total, .cells { width: 100%; max-width: 640px; margin-inline: auto; }
 .total { padding-inline: 4px; margin-bottom: 28px; }
 .total h1 { color: var(--quiet); }
 .total-number {
@@ -205,7 +206,7 @@ dialog.instant, dialog.instant::backdrop { transition: none; }
 .sheet-head .icon { margin: -6px -8px 0 0; }
 .kinds { margin-bottom: 18px; }
 
-form { display: grid; gap: 14px; }
+form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; position: relative; }
 .field > label { font-size: 0.875rem; color: var(--quiet); }
@@ -224,6 +225,7 @@ form { display: grid; gap: 14px; }
 
 .matches { list-style: none; padding: 5px; border-radius: 16px; background: var(--well); }
 .matches li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 10px; border-radius: 11px; }
+.matches li .name { white-space: normal; overflow-wrap: anywhere; }
 .matches li .note { flex: none; }
 .matches [aria-selected="true"] { background: var(--thumb); }
 
@@ -231,6 +233,7 @@ form { display: grid; gap: 14px; }
 .action .error { grid-column: 1 / -1; }
 .action .secondary { min-width: 96px; }
 .with-extra { position: relative; }
+.with-extra:has(.link) input { padding-inline-end: 64px; }
 .link {
   position: absolute; inset: 5px 5px 5px auto; min-width: 48px; border-radius: 10px;
   display: grid; place-items: center; font-size: 0.875rem; font-weight: 600; background: var(--well);
@@ -302,5 +305,6 @@ input[type="range"]::-webkit-slider-thumb {
 }
 @media (max-width: 370px) {
   .dock { gap: 6px; }
+  .ranges label > span { padding-inline: 6px; }
   .dock .segments label > span { padding-inline: 9px; }
 }
