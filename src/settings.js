@@ -7,9 +7,9 @@ import { now, commit } from "./app.js";
 import { showSheet, sheetError } from "./sheets.js";
 import { guide } from "./guide.js";
 
-const DENIED = "Notifications are off for Finance Hub. Turn them on in System Settings, under Notifications, then try again.";
+const DENIED = `Notifications are off for Finance Hub. Turn them on in ${store.onPhone ? "Settings" : "System Settings"}, under Notifications, then try again.`;
 
-/** Asks macOS the first time. Resolves to whether notifications can be shown. */
+/** Asks the first time. Resolves to whether notifications can be shown. */
 export async function allowed() {
   try {
     if (await store.allowNotifications()) {
@@ -53,13 +53,14 @@ export function settingsSheet() {
   } }, "Check for updates");
 
   showSheet("Settings", null, [
-    store.onMac ? el("section", { class: "toggles" },
+    store.canRemind ? el("section", { class: "toggles" },
       el("h3", {}, "Notifications"),
-      toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
-        el("span", { class: "choice small" }, size, icons.chevron())),
+      // A phone pauses apps you aren't using, so only a Mac can keep watching prices.
+      store.onMac ? toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
+        el("span", { class: "choice small" }, size, icons.chevron())) : null,
       toggle("Term deposits ending", "A week before, and on the day.", "deposits"),
       toggle("Savings top-ups", "On the days you set for each account.", "savings"),
-      el("p", { class: "note" }, "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.")) : null,
+      store.onMac ? el("p", { class: "note" }, "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.") : null) : null,
     el("div", { class: "rows" },
       el("button", { class: "secondary", type: "button", onclick: () => guide() }, "How to use Finance Hub"),
       store.onMac ? check : null),

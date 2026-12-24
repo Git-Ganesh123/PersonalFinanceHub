@@ -1,9 +1,16 @@
-// Talks to the Rust side, which encrypts the portfolio and saves it on this computer.
+// Talks to the Rust side, which encrypts the portfolio and saves it on this device.
 // Opened in a plain browser there is no Rust side, so nothing is kept.
 
 const invoke = window.__TAURI__?.core.invoke;
 
-export const onMac = Boolean(invoke) && navigator.userAgent.includes("Macintosh");
+// An iPad calls itself a Mac, but only the iPad has a touch screen.
+const touch = navigator.maxTouchPoints > 0;
+const mac = navigator.userAgent.includes("Macintosh");
+export const onMac = Boolean(invoke) && mac && !touch;
+export const onPhone = Boolean(invoke) && (/iPhone|iPad/.test(navigator.userAgent) || (mac && touch));
+/** Whether the device can show reminders. */
+export const canRemind = onMac || onPhone;
+export const DEVICE = onPhone ? "device" : "computer";
 /** On a Mac the desktop shows softly through the window. Elsewhere the window is solid. */
 export const seeThrough = onMac;
 

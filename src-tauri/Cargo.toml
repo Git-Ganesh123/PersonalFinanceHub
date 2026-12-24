@@ -6,19 +6,26 @@ license = "MIT"
 edition = "2021"
 rust-version = "1.90"
 
+# An iPhone app is a library that the system starts, so the code lives in lib.rs.
+[lib]
+name = "finance_hub"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["macos-private-api"] }
-tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "3", default-features = false, features = ["native-tls", "platform-verifier", "gzip"] }
 chacha20poly1305 = "0.10"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+tauri-plugin-updater = "2"
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
 objc2-foundation = "0.3"
