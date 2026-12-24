@@ -40,6 +40,8 @@
   --shade: light-dark(oklch(0.35 0.06 262 / 0.1), oklch(0.08 0.02 262 / 0.35));
   --up: light-dark(oklch(0.46 0.105 158), oklch(0.82 0.13 158));
   --down: light-dark(oklch(0.5 0.165 22), oklch(0.77 0.125 22));
+  /* One colour for each kind, told apart by people with colour blindness too. */
+  --share: #3a6fd8; --etf: #c2571a; --saving: #7a55d1; --deposit: #148a6b;
   --focus: light-dark(oklch(0.5 0.15 262), oklch(0.78 0.1 262));
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -165,7 +167,16 @@ h2:has([aria-expanded="true"]) + .fold > .fold-inner { opacity: 1; visibility: v
 .item .number { text-align: end; }
 
 .empty { padding-inline: 4px; }
-.empty p { color: var(--quiet); max-width: 32ch; margin-bottom: 20px; text-wrap: pretty; }
+.empty p { color: var(--quiet); max-width: 32ch; margin-bottom: 8px; text-wrap: pretty; }
+.add-cell {
+  width: 100%; min-height: 50px; padding-inline: 16px; display: flex; align-items: center; gap: 10px;
+  color: var(--quiet); font-weight: 500; background: var(--hover); box-shadow: none; transition: transform 150ms ease-out, color 150ms ease-out;
+}
+.add-cell::after { opacity: 0.45; }
+.add-cell svg { width: 16px; height: 16px; stroke-width: 2; }
+.add-cell:active { transform: scale(0.98); }
+.add-cell:focus-visible { outline-offset: -2px; }
+.mix { display: none; }
 
 /* Sliding choices: the menu, the graph range and the type of investment. */
 .segments { position: relative; display: flex; }
@@ -325,6 +336,7 @@ h3:focus { outline: none; }
   background: var(--ink); color: var(--on-ink); font-size: 0.8125rem; font-weight: 600; transition: transform 150ms ease-out;
 }
 .update:active { transform: scale(0.96); }
+@media (max-width: 400px) { .update:not([hidden]) ~ #help { display: none; } } /* the guide is in Settings too */
 .art {
   position: relative; height: 188px; margin-bottom: 16px; padding: 20px; border-radius: 20px; overflow: hidden;
   display: grid; align-content: center; gap: 8px; background: var(--ground);
@@ -390,12 +402,13 @@ input[type="range"]::-webkit-slider-thumb {
   .icon:hover { color: var(--ink); }
   .icon:hover:not(:active) { background: var(--hover); }
   .item:hover:not(:active), .matches li:hover { background: var(--hover); }
+  .add-cell:hover,
   .cell-head:hover svg, .segments label:hover > span { color: var(--ink); }
   .primary:hover:not(:active) { opacity: 0.9; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fold, .thumb, .cell-head svg, .toggle > input::before, .dots span { transition: none; }
-  dialog, .toast, .icon:active, .primary:active, .secondary:active, .add:active { transform: none !important; }
+  dialog, .toast, .icon:active, .primary:active, .secondary:active, .add:active, .add-cell:active { transform: none !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root {
@@ -408,4 +421,57 @@ input[type="range"]::-webkit-slider-thumb {
   .dock { gap: 6px; }
   .ranges label > span, .kinds label > span { padding-inline: 5px; }
   .dock .segments label > span { padding-inline: 6px; font-size: 0.8125rem; }
+}
+
+/* A big window: the total stays on the left, everything you hold is open on the
+   right, and sheets become a panel beside it. */
+@media (min-width: 860px) {
+  .bar { min-height: 52px; padding-inline-end: 20px; }
+  #hub {
+    display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 8fr); column-gap: clamp(40px, 6vw, 112px); align-items: start;
+    padding: clamp(20px, 7vh, 88px) clamp(36px, 5vw, 96px) 120px;
+  }
+  .total, .cells { max-width: none; margin: 0; }
+  .total { position: sticky; top: 0; container-type: inline-size; }
+  .total h1 { font-size: 1.125rem; }
+  .total-number { font-size: min(7.5rem, calc((100cqi - 8px) / (var(--chars, 8) * 0.5))); }
+  .today { font-size: 1.125rem; }
+  .cells { gap: 16px; align-items: start; }
+  .cell { border-radius: 26px; }
+  .cell-head { min-height: 72px; padding-inline: 22px; font-size: 1.25rem; }
+  .items { padding: 0 10px 12px; }
+  .item { min-height: 62px; }
+  .cell[data-move="sales"] { margin-top: 0; }
+  .ask { padding: 20px 22px; grid-column: 1 / -1; }
+  .add-cell { min-height: 60px; padding-inline: 22px; }
+
+  .mix { display: block; margin-top: clamp(28px, 6vh, 56px); max-width: 440px; }
+  .mix-bar { display: flex; gap: 3px; height: 12px; }
+  .mix-bar span { flex: 1 1 0; min-width: 6px; border-radius: 3px; background: var(--kind); transition: flex-grow 400ms var(--ease); }
+  .mix-bar span:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; }
+  .mix-bar span:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+  .mix ul { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 10px; }
+  .mix li { display: flex; align-items: center; gap: 10px; }
+  .mix li .number { margin-inline-start: auto; font-weight: 600; }
+  .mix-dot { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--kind); }
+  [data-kind="share"] { --kind: var(--share); }
+  [data-kind="etf"] { --kind: var(--etf); }
+  [data-kind="saving"] { --kind: var(--saving); }
+  [data-kind="deposit"] { --kind: var(--deposit); }
+
+  dialog:not(.center) {
+    inset: 12px 12px 12px auto; margin: 0; width: min(480px, 44vw); max-width: none; height: calc(100% - 24px); max-height: none;
+    padding: 28px; transform: translateX(24px);
+  }
+  dialog.center { inset: 0; margin: auto; height: fit-content; max-width: 540px; padding: 28px; }
+  dialog[open] { transform: none; }
+  @starting-style { dialog:not(.center)[open] { transform: translateX(60%); } dialog.center[open] { transform: scale(0.98); } }
+  body:has(dialog[open]) :is(#hub, .dock) { filter: blur(3px); }
+  .plot { height: clamp(200px, 34vh, 340px); margin-inline: -28px; }
+  .art { height: 230px; padding: 28px; }
+  .toast { inset-block-end: 92px; }
+}
+@media (min-width: 1240px) {
+  .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .empty { grid-column: 1 / -1; }
 }

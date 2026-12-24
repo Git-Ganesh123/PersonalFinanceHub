@@ -11,15 +11,15 @@ A private desktop app with no account and no login.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/hub-dark.png">
-  <img src="docs/hub-light.png" width="270" alt="The hub: a portfolio total, with Shares opened to show two companies">
+  <img src="docs/hub-light.png" width="820" alt="The hub filling the window: the portfolio total and how it's split on the left, with shares, ETFs, savings and term deposits open on the right">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/graph-dark.png">
-  <img src="docs/graph-light.png" width="270" alt="A share's price over a year, with what it's worth and the gain">
+  <img src="docs/graph-light.png" width="405" alt="A share's price over a year in a side panel, with what it's worth and the gain">
 </picture>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/savings-dark.png">
-  <img src="docs/savings-light.png" width="270" alt="A reminder asking whether you topped up a savings account, with Yes and No, above the profit and loss from past sales">
+  <img src="docs/savings-light.png" width="405" alt="A savings account in a side panel, with its balance, rate and prediction">
 </picture>
 
 <sub>The holdings shown are made up.</sub>

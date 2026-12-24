@@ -11,8 +11,9 @@
     "windows": [
       {
         "title": "Finance Hub",
-        "width": 400,
-        "height": 700,
+        "width": 1280,
+        "height": 820,
+        "maximized": true,
         "minWidth": 340,
         "minHeight": 460,
         "titleBarStyle": "Overlay",
