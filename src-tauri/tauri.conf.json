@@ -46,5 +46,13 @@
     "macOS": {
       "signingIdentity": "-"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/Git-Ganesh123/PersonalFinanceHub/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

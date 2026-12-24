@@ -1,4 +1,4 @@
-//! The only code in the app that uses the network.
+//! Prices, and the only code besides `update.rs` that uses the network.
 //!
 //! It asks Yahoo Finance for prices. A request carries a ticker, a currency
 //! pair or the text typed into the company search, and nothing else: never how
@@ -6,7 +6,10 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{sync::OnceLock, time::Duration};
+use std::{
+    sync::OnceLock,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 use ureq::{
     tls::{RootCerts, TlsConfig, TlsProvider},
     Agent,
@@ -72,6 +75,27 @@ pub fn quote(symbol: &str, range: Range) -> Result<Quote, String> {
     let (span, interval) = range.query();
     let url = format!("{HOST}/v8/finance/chart/{}", encode(symbol));
     parse_quote(&get(&url, &[("range", span), ("interval", interval)])?)
+}
+
+/// Prices from a moment until now, with points further apart the longer that is.
+pub fn since(symbol: &str, from: i64) -> Result<Quote, String> {
+    if !is_symbol(symbol) {
+        return Err(NOT_FOUND.into());
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    let url = format!("{HOST}/v8/finance/chart/{}", encode(symbol));
+    let (from, until) = (from.max(0), now.to_string());
+    let params = [("period1", &*from.to_string()), ("period2", &*until), ("interval", spacing((now - from) / 86_400))];
+    parse_quote(&get(&url, &params)?)
+}
+
+fn spacing(days: i64) -> &'static str {
+    match days {
+        ..=8 => "30m",
+        ..=800 => "1d",
+        ..=4_000 => "1wk",
+        _ => "1mo",
+    }
 }
 
 /// The last close before a moment, looking back far enough to pass any holiday.
@@ -230,6 +254,13 @@ mod tests {
             let q = quote("CBA.AX", range).unwrap();
             assert_eq!(q.currency, "AUD");
             println!("{} points, {} now, {:?} before", q.points.len(), q.price, q.previous);
+        }
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+        for days in [5, 90, 7 * 365, 20 * 365] {
+            let q = since("CBA.AX", now - days * 86_400).unwrap();
+            println!("{days} days: {} points from {:?}", q.points.len(), q.points.first());
+            assert!(q.points.len() > 3);
+            assert!((q.points[0].0 - (now - days * 86_400)).abs() < 35 * 86_400);
         }
         println!("{:?}", quote("USDAUD=X", Range::Day).map(|q| q.price));
         let old = close("CBA.AX", 1_578_009_600).unwrap(); // the end of 2 January 2020

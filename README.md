@@ -4,7 +4,7 @@
 
 # Finance Hub
 
-Your shares, ETFs and term deposits as one quiet number.<br>
+Your shares, ETFs, savings and term deposits as one quiet number.<br>
 A private desktop app with no account and no login.
 
 [Build it](#build-your-own) · [How it stays private](#how-it-stays-private) · [Make it yours](#make-it-yours)
@@ -18,8 +18,8 @@ A private desktop app with no account and no login.
   <img src="docs/graph-light.png" width="270" alt="A share's price over a year, with what it's worth and the gain">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/deposit-dark.png">
-  <img src="docs/deposit-light.png" width="270" alt="A term deposit with a slider that predicts its value on a later day">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/savings-dark.png">
+  <img src="docs/savings-light.png" width="270" alt="A reminder asking whether you topped up a savings account, with Yes and No, above the profit and loss from past sales">
 </picture>
 
 <sub>The holdings shown are made up.</sub>
@@ -28,10 +28,12 @@ A private desktop app with no account and no login.
 
 ## What it does
 
-- **One total.** Open the app and there it is. Click Shares, ETFs or Term deposits to see what's inside.
-- **Live prices and graphs.** Pick a company by name and its price keeps itself up to date. Graphs cover a day, a week, a month, a year or 5 years.
+- **One total.** Open the app and there it is. Click Shares, ETFs, Savings or Term deposits to see what's inside.
+- **Live prices and graphs.** Pick a company by name and its price keeps itself up to date. Graphs cover a day, a week, a month, a year, 5 years or any length you choose.
 - **Term deposit predictions.** Slide to any day before maturity to see what the deposit will have grown to.
-- **Sell in two clicks.** Say how many you sold. If you slip, press Undo.
+- **Profit and loss.** Record a sale and see what it made or lost, for each one and overall.
+- **Savings from over 100 Australian banks.** Pick the bank and the account. Update the balance by typing it, or from the transaction file your bank lets you download. Some accounts show what they ask for each month to earn the bonus rate.
+- **Reminders you answer with one click** (Mac). “Did you put $20 into your saver?” Yes adds it, No asks again tomorrow. Others warn you when a term deposit is about to end or a price moves sharply. All are off until you turn them on.
 - **Hide the numbers.** The eye button swaps every amount for dots when someone's nearby.
 - **Light and dark.** It follows your computer until you choose.
 
@@ -40,12 +42,13 @@ A private desktop app with no account and no login.
 | | |
 |---|---|
 | **Where your numbers live** | In one file on your computer, encrypted with XChaCha20-Poly1305. The key is random and sits in your system keychain (Keychain on a Mac). |
-| **What goes online** | Price lookups to Yahoo Finance, and nothing else. They carry a ticker, a currency pair, or what you type in the company search. How much you own is never sent. |
+| **What goes online** | Price lookups to Yahoo Finance, and a check with GitHub for a newer version. Price lookups carry a ticker, a currency pair, or what you type in the company search. How much you own is never sent. |
+| **Files from your bank** | Read on your computer for the latest balance, which you check before saving. The file isn’t kept or sent. |
 | **What it asks for** | No name, email, bank login or account. There are no analytics. |
 
 Yahoo can still see which tickers your internet address looks up. Anyone using your computer while you're signed in can open the app, so lock your screen when you walk away.
 
-The network code is all in [`market.rs`](src-tauri/src/market.rs) and the encryption is all in [`vault.rs`](src-tauri/src/vault.rs). Both are short enough to read.
+The network code is all in [`market.rs`](src-tauri/src/market.rs) and [`update.rs`](src-tauri/src/update.rs), and the encryption is all in [`vault.rs`](src-tauri/src/vault.rs). They are short enough to read.
 
 ## Build your own
 
@@ -70,14 +73,29 @@ While you're changing things, use `npm run dev` to run it and `npm test` to chec
 | Colours, light and dark | The top of [`src/style.css`](src/style.css) |
 | How anything is worked out | [`src/portfolio.js`](src/portfolio.js) |
 | Where prices come from | [`src-tauri/src/market.rs`](src-tauri/src/market.rs) |
+| Banks and account names | [`src/banks.js`](src/banks.js), using [`bank-products.mjs`](scripts/bank-products.mjs) to collect them |
+| Bonus rate rules | [`src/rules.js`](src/rules.js) |
 | The icon | [`icon.svg`](src-tauri/icons/icon.svg), then make a PNG of it and run `npx tauri icon` |
 
 The interface is plain HTML, CSS and JavaScript, with no framework and no build step. The window and everything behind it is [Tauri](https://tauri.app).
 
+## Releases and updates
+
+Run the **Release** workflow under Actions. It builds the Mac app, publishes it, and installed copies offer the update the next time they check. For a copy of your own:
+
+1. Run `npx tauri signer generate -w ~/.tauri/finance-hub.key`. Keep that file safe: without it, installed copies can't be updated.
+2. Save its contents as the repository secret `TAURI_SIGNING_PRIVATE_KEY`, and its password as `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. In [`tauri.conf.json`](src-tauri/tauri.conf.json), put the contents of `finance-hub.key.pub` in `pubkey`, and your repository in `endpoints`.
+
+The Apple secrets for signing and notarising are listed in [`release.yml`](.github/workflows/release.yml).
+
 ## Good to know
 
 - Yahoo's price service is free but unofficial. Prices can run late, often by 20 minutes on the ASX, and the service could change. If it stops answering, the app keeps the last prices it had.
-- Overseas shares are converted at the current exchange rate, including the price you paid. Gains on older overseas purchases are approximate.
+- Overseas shares are converted at the current exchange rate. Give the date you bought and what you paid is converted at that day’s rate.
+- Sales stay in the file so profit and loss can add up. It uses your average cost, which may not match the method you use for tax.
+- Price alerts need the app running. With them on, closing the window leaves it running. The other reminders are handed to macOS and arrive anyway.
+- Bank names, account names and bonus rules were collected in December 2026 and will drift. Check the rules with your bank.
 - Buying more of something merges it with what you hold. Selling part of it keeps your average cost.
 - Term deposits use simple interest over the actual days, on a 365-day year, paid at maturity. A deposit counts as the amount you put in until the day it matures. Your bank's figure may differ slightly.
 - The key never leaves your keychain, so copying the file to another computer won't open it there.

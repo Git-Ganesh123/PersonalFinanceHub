@@ -32,10 +32,10 @@ test("buying more merges by name and kind", () => {
 test("selling part keeps the average cost, selling all removes it", () => {
   let s = start();
   const { id } = s.holdings[0];
-  s = p.sell(s, id, 4);
+  s = p.sell(s, id, { units: 4, price: 30 });
   assert.equal(s.holdings[0].units, 6);
   assert.equal(s.holdings[0].cost, 15_000);
-  s = p.sell(s, id, 6);
+  s = p.sell(s, id, { units: 6, price: 30 });
   assert.deepEqual(p.itemsOf(s, "share"), []);
   assert.equal(p.totals(s).all, 0);
   s = p.buy(s, { kind: "share", name: "Example Co", units: 1, paid: 40 });
@@ -46,7 +46,7 @@ test("selling part keeps the average cost, selling all removes it", () => {
 test("fractional units don't leave dust behind", () => {
   let s = p.buy(p.EMPTY, { kind: "etf", name: "Fund", units: 0.3, paid: 100 });
   const { id } = s.holdings[0];
-  s = p.sell(p.sell(s, id, 0.1), id, 0.2);
+  s = p.sell(p.sell(s, id, { units: 0.1, price: 1 }), id, { units: 0.2, price: 1 });
   assert.deepEqual(p.itemsOf(s, "etf"), []);
 });
 
@@ -71,13 +71,13 @@ test("a deposit counts its interest only at maturity", () => {
   assert.equal(p.depositInterest(d), 45_000);
   assert.equal(p.totals(s, "2026-12-31").deposit, 1_000_000);
   assert.equal(p.totals(s, "2027-01-01").deposit, 1_045_000);
-  assert.deepEqual(p.closeDeposit(s, d.id).deposits, []);
+  assert.deepEqual(p.remove(s, "deposits", d.id).deposits, []);
 });
 
 test("changes never alter the earlier state, so undo is safe", () => {
   const s = start();
   const copy = structuredClone(s);
-  p.sell(s, s.holdings[0].id, 1);
+  p.sell(s, s.holdings[0].id, { units: 1, price: 30 });
   p.setPrice(s, s.holdings[0].id, 1);
   p.buy(s, { kind: "share", name: "Example Co", units: 1, paid: 1 });
   assert.deepEqual(s, copy);
@@ -111,9 +111,9 @@ test("a deposit's prediction grows evenly and stops at maturity", () => {
 });
 
 test("undo removes one trade and leaves later ones alone", () => {
-  let s = p.sell(start(), start().holdings[0].id, 1); // an id that isn't there changes nothing
+  let s = p.sell(start(), start().holdings[0].id, { units: 1, price: 30 }); // an id that isn't there changes nothing
   assert.equal(p.itemsOf(s, "share")[0].units, 10);
-  s = p.sell(s, s.holdings[0].id, 4, "sale");
+  s = p.sell(s, s.holdings[0].id, { units: 4, price: 30, tradeId: "sale" });
   s = p.buy(s, { id: "more", kind: "share", name: "Example Co", units: 5, paid: 30 });
   assert.equal(s.holdings[0].units, 11);
   assert.equal(p.removeTrade(s, "sale").holdings[0].units, 15);
@@ -123,14 +123,14 @@ test("undo removes one trade and leaves later ones alone", () => {
 });
 
 test("totals don't depend on the order trades are listed in", () => {
-  const s = p.sell(start(), "none", 1);
-  let t = p.sell(s, s.holdings[0].id, 4);
+  const s = p.sell(start(), "none", { units: 1, price: 30 });
+  let t = p.sell(s, s.holdings[0].id, { units: 4, price: 30 });
   t = p.buy(t, { kind: "share", name: "Example Co", units: 5, paid: 30 });
   const shuffled = structuredClone(t);
   shuffled.holdings[0].trades.reverse();
-  const after = (x) => p.sell(x, x.holdings[0].id, 1).holdings[0];
+  const after = (x) => p.sell(x, x.holdings[0].id, { units: 1, price: 30 }).holdings[0];
   assert.equal(after(shuffled).cost, after(t).cost);
-  assert.equal(p.sell(t, t.holdings[0].id, 99).holdings[0].units, 0);
+  assert.equal(p.sell(t, t.holdings[0].id, { units: 99, price: 30 }).holdings[0].units, 0);
 });
 
 test("an overseas purchase costs what the exchange rate was then", () => {
@@ -153,6 +153,32 @@ test("version 1 files open with nothing lost, and newer ones are refused", () =>
   assert.equal(s.version, 2);
   assert.equal(s.hidden, true);
   assert.equal(p.totals(s).all, 1_200);
-  assert.equal(p.sell(s, "a", 1).holdings[0].cost, 600);
+  assert.equal(p.sell(s, "a", { units: 1, price: 30 }).holdings[0].cost, 600);
   assert.throws(() => p.upgrade({ ...old, version: 3 }));
+});
+
+test("sales keep their own profit or loss, apart from the portfolio total", () => {
+  let s = start();
+  const { id } = s.holdings[0];
+  s = p.sell(s, id, { units: 4, price: 30, date: "2026-12-01" });
+  s = p.sell(s, id, { units: 6, price: 20, date: "2026-12-02" });
+  const [second, first] = p.salesOf(s);
+  assert.deepEqual([first.units, first.got, first.cost, first.gain], [4, 12_000, 10_000, 2_000]);
+  assert.equal(second.gain, -3_000);
+  assert.equal(p.totals(s).all, 0);
+  const without = p.removeTrade(s, second.id);
+  assert.equal(p.salesOf(without).length, 1);
+  assert.equal(p.itemsOf(without, "share")[0].units, 6);
+  assert.deepEqual(p.putTrade(without, id, second.trade), s);
+});
+
+test("a savings balance counts in the total and can be updated", () => {
+  let s = p.openSaving(p.EMPTY, { bank: "Example Bank", account: "Saver", amount: 100.5 });
+  const [account] = s.savings;
+  assert.equal(p.totals(s).all, 10_050);
+  s = p.setBalance(s, account.id, 200, "2026-12-01");
+  assert.equal(p.totals(s).saving, 20_000);
+  assert.equal(s.savings[0].day, "2026-12-01");
+  assert.equal(p.remove(s, "savings", account.id).savings.length, 0);
+  assert.deepEqual(p.restore(s, "savings", account).savings, [account]);
 });

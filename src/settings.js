@@ -1,0 +1,100 @@
+// Settings: which notifications you get, the guide, and updates.
+
+import * as p from "./portfolio.js";
+import * as store from "./store.js";
+import { $, el, icons } from "./dom.js";
+import { now, commit } from "./app.js";
+import { showSheet, sheetError } from "./sheets.js";
+import { guide } from "./guide.js";
+
+const DENIED = "Notifications are off for Finance Hub. Turn them on in System Settings, under Notifications, then try again.";
+
+/** Asks macOS the first time. Resolves to whether notifications can be shown. */
+export async function allowed() {
+  try {
+    if (await store.allowNotifications()) {
+      document.querySelector(".sheet-error")?.remove();
+      return true;
+    }
+    sheetError(DENIED);
+  } catch (error) {
+    sheetError(String(error));
+  }
+  return false;
+}
+
+const setAlert = (name, value) => (s) => ({ ...s, alerts: { ...s.alerts, [name]: value } });
+
+function toggle(label, note, name, on = true, extra) {
+  const id = `alert-${name}`;
+  const input = el("input", { type: "checkbox", role: "switch", id, "aria-describedby": `${id}-note` });
+  input.checked = Boolean(now().alerts[name]);
+  input.addEventListener("change", async () => {
+    const wanted = input.checked;
+    const saved = (!wanted || (await allowed())) && (await commit(setAlert(name, wanted ? (typeof on === "function" ? on() : on) : false)));
+    if (!saved) input.checked = !wanted;
+  });
+  return el("div", { class: "toggle" },
+    el("div", {}, el("label", { for: id }, label), el("p", { class: "note", id: `${id}-note` }, note), extra), input);
+}
+
+export function settingsSheet() {
+  const size = el("select", { "aria-label": "How big a move" }, [3, 5, 10, 15].map((n) => el("option", { value: n }, `${n}% or more`)));
+  size.value = String(now().alerts.moves || 5);
+  size.addEventListener("change", () => now().alerts.moves && commit(setAlert("moves", Number(size.value))));
+
+  const status = el("p", { class: "note", role: "status" });
+  store.version().then((v) => { status.textContent = v ? `Version ${v}` : ""; }, () => {});
+  const check = el("button", { class: "secondary", type: "button", onclick: async () => {
+    status.textContent = "Checking…";
+    const found = await lookForUpdate();
+    if (found) updateSheet();
+    else status.textContent = found === null ? "You have the latest version." : "Couldn’t check for updates. Try again when you’re online.";
+  } }, "Check for updates");
+
+  showSheet("Settings", null, [
+    store.onMac ? el("section", { class: "toggles" },
+      el("h3", {}, "Notifications"),
+      toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
+        el("span", { class: "choice small" }, size, icons.chevron())),
+      toggle("Term deposits ending", "A week before, and on the day.", "deposits"),
+      toggle("Savings top-ups", "On the days you set for each account.", "savings"),
+      el("p", { class: "note" }, "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.")) : null,
+    el("div", { class: "rows" },
+      el("button", { class: "secondary", type: "button", onclick: () => guide() }, "How to use Finance Hub"),
+      store.onMac ? check : null),
+    status,
+  ].filter(Boolean));
+}
+
+/* Updates */
+
+let newer = null;
+/** The newer version, null when this is the latest, or undefined when there's no answer. */
+export async function lookForUpdate() {
+  try {
+    newer = await store.checkForUpdate();
+  } catch {
+    return undefined;
+  }
+  $("update").hidden = !newer;
+  return newer;
+}
+
+export function updateSheet() {
+  const button = el("button", { class: "primary wide", type: "button", onclick: async () => {
+    button.disabled = true;
+    button.textContent = "Updating…";
+    try {
+      await store.installUpdate(); // restarts the app, so there's nothing to do after it
+    } catch {
+      button.disabled = false;
+      button.textContent = "Try again";
+      sheetError("The update didn’t install. Finance Hub is still as it was.");
+    }
+  } }, "Update and restart");
+  showSheet("An update is ready", `Version ${newer}`, [
+    el("p", { class: "said" }, "Your numbers stay on this computer and will be here when it opens again. Your Mac may ask for your password so the new version can read them."),
+    button,
+  ]);
+}

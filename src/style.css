@@ -64,7 +64,7 @@ body {
   user-select: none; -webkit-user-select: none;
   cursor: default;
 }
-button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; text-align: start; }
 h1, h2 { font: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -142,6 +142,15 @@ main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; s
 .cell-head .number { margin-inline-start: auto; }
 .cell-head:focus-visible, .item:focus-visible { outline-offset: -4px; border-radius: 20px; }
 
+.cell[data-move="sales"] { margin-top: 14px; }
+.split { display: flex; justify-content: space-between; padding: 0 12px 6px; }
+
+.ask { padding: 16px 18px; display: grid; gap: 12px; }
+.ask p { font-weight: 600; text-wrap: pretty; }
+.answers { display: flex; flex-wrap: wrap; gap: 8px; }
+.answers button { min-height: 38px; padding-inline: 18px; border-radius: 13px; font-size: 0.9375rem; }
+.answers .skip { margin-inline-start: auto; background: none; color: var(--quiet); padding-inline: 8px; font-weight: 500; }
+
 /* A grid row that goes from 0fr to 1fr needs no measuring, and turns back cleanly mid-way. */
 .fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 350ms var(--ease); }
 .fold-inner { min-height: 0; overflow: hidden; opacity: 0; visibility: hidden; transition: opacity 150ms ease-out, visibility 0s 350ms; }
@@ -181,7 +190,7 @@ h2:has([aria-expanded="true"]) + .fold > .fold-inner { opacity: 1; visibility: v
 }
 .dock > * { pointer-events: auto; }
 .dock .segments { padding: 5px; border-radius: 24px; }
-.dock .segments label > span { min-height: 38px; padding-inline: 13px; border-radius: 18px; }
+.dock .segments label > span { min-height: 38px; padding-inline: 10px; border-radius: 18px; }
 .dock .thumb { inset-block: 5px; border-radius: 18px; }
 .add {
   flex: none; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center;
@@ -241,13 +250,13 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; position: relative; }
 .field > label { font-size: 0.875rem; color: var(--quiet); }
-.field input {
+.field input, .length input, select {
   width: 100%; min-width: 0; min-height: 46px; padding-inline: 14px; border: 1px solid var(--field-edge); border-radius: 14px;
   background: var(--hover); font-size: 1rem; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text;
   -webkit-appearance: none; appearance: none;
 }
-.field input:focus { border-color: var(--focus); outline: 1px solid var(--focus); outline-offset: 0; }
-.field input[aria-invalid="true"] { border-color: var(--down); }
+.field input:focus, .length :focus, select:focus { border-color: var(--focus); outline: 1px solid var(--focus); outline-offset: 0; }
+.field input[aria-invalid="true"], .length [aria-invalid="true"] { border-color: var(--down); }
 .field .note:empty { display: none; }
 .error { color: var(--down); font-size: 0.8125rem; }
 .sheet-error { margin-top: 12px; }
@@ -271,6 +280,19 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .action .secondary { min-width: 96px; }
 .with-extra { position: relative; }
 .with-extra:has(.link) input { padding-inline-end: 64px; }
+.choice :is(input, select) { padding-inline-end: 38px; text-overflow: ellipsis; }
+span.choice { position: relative; }
+.choice > svg { position: absolute; inset: calc(50% - 7px) 14px auto auto; width: 14px; height: 14px; stroke-width: 2; color: var(--quiet); transform: rotate(90deg); pointer-events: none; }
+.file { display: grid; justify-items: start; gap: 8px; }
+.file .secondary { min-height: 36px; padding-inline: 14px; border-radius: 12px; font-size: 0.875rem; }
+.file p:empty { display: none; }
+.rule { display: grid; gap: 2px; padding: 12px 14px; margin-bottom: 18px; border-radius: 16px; background: var(--well); text-wrap: pretty; font-size: 0.9375rem; }
+.gap { height: 18px; }
+.apart { margin-top: 18px; }
+.length { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.length input { width: 76px; min-height: 40px; }
+.length select { width: auto; min-height: 40px; }
+.small select { width: auto; min-height: 34px; padding-inline-start: 12px; font-size: 0.875rem; border-radius: 11px; }
 .link {
   position: absolute; inset: 5px 5px 5px auto; min-width: 48px; border-radius: 10px;
   display: grid; place-items: center; font-size: 0.875rem; font-weight: 600; background: var(--well);
@@ -278,6 +300,46 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; margin-block: 18px; }
 .facts dt { color: var(--quiet); font-size: 0.8125rem; }
 .facts dd { font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 600; }
+
+/* Settings and the guide */
+h3 { font: inherit; font-weight: 600; }
+h3:focus { outline: none; }
+.said { color: var(--quiet); text-wrap: pretty; margin-bottom: 18px; }
+.toggles { display: grid; gap: 16px; margin-bottom: 20px; }
+.toggle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: start; }
+.toggle .small { display: inline-block; margin-top: 6px; }
+.toggle > input {
+  -webkit-appearance: none; appearance: none; width: 46px; height: 28px; padding: 3px; border-radius: 14px;
+  background: var(--field-edge); transition: background-color 200ms ease-out;
+}
+.toggle > input::before {
+  content: ""; display: block; width: 22px; height: 22px; border-radius: 50%; background: oklch(1 0 0);
+  box-shadow: 0 1px 4px var(--shade); transition: transform 250ms var(--ease);
+}
+.toggle > input:checked { background: var(--up); }
+.toggle > input:checked::before { transform: translateX(18px); }
+.rows { display: grid; gap: 10px; margin-bottom: 12px; }
+.below { margin-top: 10px; }
+.update {
+  min-height: 30px; padding-inline: 12px; margin-inline-end: 4px; border-radius: 15px; white-space: nowrap;
+  background: var(--ink); color: var(--on-ink); font-size: 0.8125rem; font-weight: 600; transition: transform 150ms ease-out;
+}
+.update:active { transform: scale(0.96); }
+.art {
+  position: relative; height: 188px; margin-bottom: 16px; padding: 20px; border-radius: 20px; overflow: hidden;
+  display: grid; align-content: center; gap: 8px; background: var(--ground);
+}
+.mini { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: 14px; background: var(--cell); font-size: 0.9375rem; font-weight: 500; }
+.mini-group { display: grid; border-radius: 18px; background: var(--cell); padding: 4px; }
+.mini-group .mini { background: none; padding-block: 8px; font-weight: 400; }
+.mini-group .mini:first-child { font-weight: 600; }
+.art .add { justify-self: center; margin-top: 4px; width: 44px; height: 44px; }
+.mini-graph { width: 100%; height: 120px; }
+.mini-graph path { stroke: var(--up); stroke-width: 2.5; }
+.steps { display: flex; align-items: center; gap: 10px; }
+.dots { display: flex; gap: 6px; margin-inline-end: auto; }
+.dots span { width: 7px; height: 7px; border-radius: 4px; background: var(--field-edge); opacity: 0.5; transition: width 300ms var(--ease), opacity 200ms ease-out; }
+.dots .on { width: 20px; background: var(--ink); opacity: 1; }
 
 /* Graph and prediction */
 .price { font-size: 2.25rem; font-weight: 600; font-stretch: 85%; line-height: 1.15; letter-spacing: -0.02em; }
@@ -332,7 +394,7 @@ input[type="range"]::-webkit-slider-thumb {
   .primary:hover:not(:active) { opacity: 0.9; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fold, .thumb, .cell-head svg { transition: none; }
+  .fold, .thumb, .cell-head svg, .toggle > input::before, .dots span { transition: none; }
   dialog, .toast, .icon:active, .primary:active, .secondary:active, .add:active { transform: none !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -344,6 +406,6 @@ input[type="range"]::-webkit-slider-thumb {
 }
 @media (max-width: 370px) {
   .dock { gap: 6px; }
-  .ranges label > span { padding-inline: 6px; }
-  .dock .segments label > span { padding-inline: 9px; }
+  .ranges label > span, .kinds label > span { padding-inline: 5px; }
+  .dock .segments label > span { padding-inline: 6px; font-size: 0.8125rem; }
 }

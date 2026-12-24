@@ -1,12 +1,21 @@
 // Live prices, by way of the Rust side, which is the only part that touches the network.
 
 import { CURRENCY } from "./config.js";
+import { addDays } from "./portfolio.js";
 
 const invoke = window.__TAURI__?.core.invoke;
 const ask = (command, args) => (invoke ? invoke(command, args) : Promise.reject("offline"));
 
 export const search = (query) => ask("search", { query });
 export const history = (symbol, range) => ask("quote", { symbol, range });
+
+/** Midnight at the start of a YYYY-MM-DD day, in Unix seconds. */
+export const dayStart = (day) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return Math.floor(new Date(y, m - 1, d) / 1000);
+};
+/** Prices from a day until now. */
+export const since = (symbol, day) => ask("since", { symbol, from: dayStart(day) });
 
 /** Some exchanges quote in hundredths, such as London's pence. */
 const HUNDREDTHS = { GBp: "GBP", GBX: "GBP", ZAc: "ZAR", ILA: "ILS" };
@@ -29,8 +38,7 @@ export async function latest(symbol, rates = new Map()) {
 
 /** What a ticker closed at on a day, or on the last trading day before it, and the exchange rate then. */
 export async function closing(symbol, day) {
-  const [y, m, d] = day.split("-").map(Number);
-  const until = Math.floor(new Date(y, m - 1, d + 1) / 1000);
+  const until = dayStart(addDays(day, 1));
   const { price, currency } = await ask("close", { symbol, until });
   const whole = HUNDREDTHS[currency] ?? currency;
   const scale = whole === currency ? 1 : 0.01;

@@ -2,11 +2,16 @@
 // the rows on screen always add up to the totals above them.
 
 export const VERSION = 2;
-export const EMPTY = { version: VERSION, hidden: false, theme: null, holdings: [], deposits: [] };
+export const EMPTY = {
+  version: VERSION, hidden: false, theme: null, holdings: [], savings: [], deposits: [],
+  // `moves` is the percent that counts as a big one, or false. `told` is the day of each ticker's last alert.
+  alerts: { moves: false, deposits: false, savings: false }, told: {},
+};
 
 export const KINDS = [
   { id: "share", label: "Shares", short: "Shares" },
   { id: "etf", label: "ETFs", short: "ETFs" },
+  { id: "saving", label: "Savings", short: "Savings" },
   { id: "deposit", label: "Term deposits", short: "Deposits" },
 ];
 
@@ -61,20 +66,31 @@ const sameHolding = (h, { kind, name, symbol }) =>
   h.symbol || symbol ? h.symbol === symbol : h.kind === kind && sameName(h.name, name);
 
 /**
- * Works out units and cost from a holding's trades. Trades replay by when they
- * were entered, with the id settling ties, so the result never depends on the
- * order of the list. A sale takes its share of the average cost.
+ * Works out units, cost and sales from a holding's trades. Trades replay by when
+ * they were entered, with the id settling ties, so the result never depends on
+ * the order of the list. A sale takes its share of the average cost.
  */
-function tally(h) {
-  const trades = [...h.trades].sort((a, b) => a.made - b.made || (a.id < b.id ? -1 : 1));
+function replay(list) {
+  const trades = [...list].sort((a, b) => a.made - b.made || (a.id < b.id ? -1 : 1));
+  const sales = [];
   let units = 0;
   let cost = 0;
   for (const trade of trades) {
     const next = Math.max(tidyUnits(units + trade.units), 0);
-    if (trade.units > 0) cost += trade.cost;
-    else cost = next && units ? Math.round((cost * next) / units) : 0;
+    if (trade.units > 0) {
+      cost += trade.cost;
+    } else {
+      const left = next && units ? Math.round((cost * next) / units) : 0;
+      sales.push({ trade, units: tidyUnits(units - next), cost: cost - left });
+      cost = left;
+    }
     units = next;
   }
+  return { trades, units, cost, sales };
+}
+
+function tally(h) {
+  const { trades, units, cost } = replay(h.trades);
   return { ...h, trades, units, cost };
 }
 
@@ -101,10 +117,28 @@ export function buy(state, purchase) {
   return { ...state, holdings: [...state.holdings, holding] };
 }
 
-/** A holding stays in the file once it's all sold, but `itemsOf` and the totals leave it out. */
-export function sell(state, id, units, tradeId = newId()) {
-  const trade = { id: tradeId, made: stamp(), date: toDay(), units: -units };
-  return changeHolding(state, id, (h) => tally({ ...h, trades: [...h.trades, trade] }));
+/**
+ * `price` is what each unit sold for, in the currency it trades in. A holding
+ * stays in the file once it's all sold, but `itemsOf` and the totals leave it out.
+ */
+export function sell(state, id, { units, price, fx = 1, date = toDay(), tradeId = newId() }) {
+  const trade = { id: tradeId, made: stamp(), date, units: -units, got: purchaseCost(units, price, fx) };
+  return putTrade(state, id, trade);
+}
+
+/** What a sale would make or lose, before it's saved. */
+export const saleGain = (h, { units, price, fx = 1 }) =>
+  purchaseCost(units, price, fx) - (h.cost - (units < h.units ? Math.round((h.cost * tidyUnits(h.units - units)) / h.units) : 0));
+
+export const putTrade = (state, id, trade) =>
+  changeHolding(state, id, (h) => tally({ ...h, trades: [...h.trades, trade] }));
+
+/** Every sale and what it made or lost, latest first. */
+export function salesOf(state) {
+  return state.holdings
+    .flatMap((h) => replay(h.trades).sales.map(({ trade, units, cost }) =>
+      ({ id: trade.id, made: trade.made, date: trade.date, holding: h, trade, units, cost, got: trade.got, gain: trade.got - cost })))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.made - a.made));
 }
 
 /** Undoes one buy or sale, wherever it is. */
@@ -156,15 +190,6 @@ export function openDeposit(state, { bank, amount, rate, months, start, id = new
   return { ...state, deposits: [...state.deposits, deposit] };
 }
 
-export function closeDeposit(state, id) {
-  return { ...state, deposits: state.deposits.filter((d) => d.id !== id) };
-}
-
-/** Puts back a deposit that was closed by mistake. */
-export function reopenDeposit(state, deposit) {
-  return { ...closeDeposit(state, deposit.id), deposits: [...closeDeposit(state, deposit.id).deposits, deposit] };
-}
-
 export const isMatured = (d, today = toDay()) => d.end <= today;
 
 /** Simple interest over the actual days, on a 365-day year, paid at maturity. */
@@ -184,17 +209,41 @@ export function depositOn(d, day) {
 export const depositValue = (d, today = toDay()) =>
   isMatured(d, today) ? depositAtMaturity(d) : d.amount;
 
+/* Savings accounts */
+
+export function openSaving(state, { bank, account, amount, rate = null, day = toDay(), id = newId() }) {
+  const saving = { id, bank: bank.trim(), account: account.trim(), rate, amount: cents(amount), day };
+  return { ...state, savings: [...state.savings, saving] };
+}
+
+/** `amount` is in dollars and `day` is when the balance was right. */
+export function setBalance(state, id, amount, day = toDay()) {
+  return { ...state, savings: state.savings.map((s) => (s.id === id ? { ...s, amount: cents(amount), day } : s)) };
+}
+
+/** When to be reminded to put money in: { every, start, amount in cents or null }, or null for never. */
+export const setTopUp = (state, id, topUp) =>
+  ({ ...state, savings: state.savings.map((s) => (s.id === id ? { ...s, topUp } : s)) });
+
+/* Deposits and savings accounts leave and come back the same way. `list` is "deposits" or "savings". */
+
+export const remove = (state, list, id) => ({ ...state, [list]: state[list].filter((item) => item.id !== id) });
+export const restore = (state, list, item) => ({ ...state, [list]: [...remove(state, list, item.id)[list], item] });
+
 /* Totals */
 
 export function itemsOf(state, kind) {
-  return kind === "deposit" ? state.deposits : state.holdings.filter((h) => h.kind === kind && h.units > 0);
+  if (kind === "deposit") return state.deposits;
+  if (kind === "saving") return state.savings;
+  return state.holdings.filter((h) => h.kind === kind && h.units > 0);
 }
 
 export function totals(state, today = toDay()) {
   const result = {
     share: sum(itemsOf(state, "share"), holdingValue),
     etf: sum(itemsOf(state, "etf"), holdingValue),
+    saving: sum(state.savings, (s) => s.amount),
     deposit: sum(state.deposits, (d) => depositValue(d, today)),
   };
-  return { ...result, all: result.share + result.etf + result.deposit };
+  return { ...result, all: result.share + result.etf + result.saving + result.deposit };
 }

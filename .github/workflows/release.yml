@@ -1,5 +1,11 @@
-# Builds the Mac download. Publish a release with a tag such as v1.0.1 and the
-# download is added to it. Run it by hand to build without publishing.
+# Builds the Mac app and publishes it as a new release. Press Run workflow and,
+# a few minutes later, every copy of Finance Hub shows that an update is ready.
+# Untick "publish" to only try the build.
+#
+# The version is the first two numbers in package.json, then this run's number.
+#
+# For updates inside the app, add the secret TAURI_SIGNING_PRIVATE_KEY, and put
+# its public half in src-tauri/tauri.conf.json. The README says how to make them.
 #
 # Without the Apple secrets below, the app is only locally signed, and macOS
 # asks people to approve it the first time. With them, it's signed and notarised.
@@ -11,9 +17,14 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish it for everyone
+        type: boolean
+        default: true
+
+concurrency: release
 
 permissions:
   contents: write
@@ -51,7 +62,19 @@ jobs:
             echo "APPLE_TEAM_ID=$TEAM"
           } >> "$GITHUB_ENV"
 
-      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg -- --locked
+      - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          VERSION="$(node -p 'require("./package.json").version.split(".").slice(0, 2).join(".")').$GITHUB_RUN_NUMBER"
+          PUBLIC_KEY=$(node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey')
+          UPDATES=false
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$PUBLIC_KEY" ]; then UPDATES=true; else echo "::warning::No update key, so installed copies won't see this version."; fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "UPDATES=$UPDATES" >> "$GITHUB_ENV"
+          npx tauri build --target universal-apple-darwin --bundles app,dmg \
+            --config "{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":$UPDATES}}" -- --locked
 
       - name: Check that it opens
         run: |
@@ -62,17 +85,28 @@ jobs:
           sleep 8
           pgrep -fl "Finance Hub.app"
 
-      - run: cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg Finance-Hub.dmg
+      - name: Collect the files
+        env:
+          BASE: https://github.com/${{ github.repository }}/releases/download
+        run: |
+          mkdir out
+          cd src-tauri/target/universal-apple-darwin/release/bundle
+          cp dmg/*.dmg "$GITHUB_WORKSPACE/out/Finance-Hub.dmg"
+          if [ "$UPDATES" = true ]; then
+            cp "macos/Finance Hub.app.tar.gz" "$GITHUB_WORKSPACE/out/Finance-Hub.app.tar.gz"
+            SIGNATURE="$(cat "macos/Finance Hub.app.tar.gz.sig")" node -e '
+              const { BASE, VERSION, SIGNATURE: signature } = process.env;
+              const file = { signature, url: `${BASE}/v${VERSION}/Finance-Hub.app.tar.gz` };
+              console.log(JSON.stringify({ version: VERSION, pub_date: new Date().toISOString(),
+                platforms: { "darwin-aarch64": file, "darwin-x86_64": file } }, null, 2));' > "$GITHUB_WORKSPACE/out/latest.json"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Finance-Hub
-          path: Finance-Hub.dmg
+          path: out
 
       - name: Publish
-        if: startsWith(github.ref, 'refs/tags/')
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --title "Finance Hub ${GITHUB_REF_NAME#v}" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" Finance-Hub.dmg --clobber
+        run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Finance Hub $VERSION" --generate-notes

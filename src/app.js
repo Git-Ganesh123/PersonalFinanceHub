@@ -2,8 +2,11 @@ import * as p from "./portfolio.js";
 import * as store from "./store.js";
 import * as live from "./live.js";
 import { $, el, icons, segments, glide, calm } from "./dom.js";
-import { formatMoney, formatUnits, formatDay, formatChange, moneyParts } from "./format.js";
-import { addSheet, holdingSheet, depositSheet, sheetError } from "./sheets.js";
+import { formatMoney, formatUnits, formatDay, formatChange, formatPercent, moneyParts } from "./format.js";
+import { plan, bigMoves, dueTopUp, answerTopUp, topUpQuestion } from "./reminders.js";
+import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
+import { guideOnce } from "./guide.js";
+import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, sheetError } from "./sheets.js";
 
 const REFRESH = 5 * 60_000;
 const HIDDEN = "•••••";
@@ -34,6 +37,7 @@ export function commit(change, message, undo) {
     }
     state = next;
     render();
+    remind();
     if (message) toast(message, undo && (() => commit(undo)));
     return true;
   });
@@ -67,7 +71,8 @@ const hideToast = () => $("toast").classList.remove("show");
 function render() {
   const totals = p.totals(state);
   const kinds = p.KINDS.filter(({ id }) => p.itemsOf(state, id).length > 0);
-  if (!kinds.some(({ id }) => id === view)) view = "all";
+  const sales = p.salesOf(state);
+  if (view === "sales" ? !sales.length : !kinds.some(({ id }) => id === view)) view = "all";
 
   const { main, cents } = moneyParts(totals.all);
   $("total-number").replaceChildren(...(state.hidden ? [HIDDEN] : [main, el("span", { class: "cents" }, cents)]));
@@ -83,12 +88,14 @@ function render() {
   const dark = isDark();
   setIcon($("theme"), dark ? icons.sun() : icons.moon(), dark ? "Use light mode" : "Use dark mode");
 
-  const first = kinds.length > 0 && document.querySelector(".empty");
+  const first = (kinds.length || sales.length) && document.querySelector(".empty");
   const focused = document.activeElement?.dataset?.focus;
   glide($("cells"), () =>
-    $("cells").replaceChildren(...(kinds.length ? kinds.map((k) => cell(k, totals[k.id])) : [empty()])));
+    $("cells").replaceChildren(...questions(), ...kinds.map((k) => cell(k, totals[k.id])),
+      ...(sales.length ? [salesCell(sales)] : kinds.length ? [] : [empty()])));
   if (focused) document.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
 
+  $("dock").hidden = !kinds.length && !sales.length;
   renderMenu(kinds);
   // The first investment ever added brings the menu with it.
   if (first) [...$("cells").children, $("menu"), $("add")].forEach((node) => arrive(node));
@@ -107,19 +114,19 @@ function setIcon(button, icon, label) {
   button.title = label;
 }
 
-/** The menu lists only what you hold, and stays away while there's nothing to switch between. */
+/** The menu lists only what you hold, and the profit and loss cell isn't in it. */
 function renderMenu(kinds) {
-  $("dock").hidden = kinds.length === 0;
+  $("menu").hidden = !kinds.length;
   const signature = kinds.map((k) => k.id).join();
   if (signature === menuKinds) return;
   menuKinds = signature;
-  menu = segments($("menu"), "Show", [["all", "All"], ...kinds.map((k) => [k.id, k.short])], view, show);
+  menu = segments($("menu"), "Show", [["all", "All"], ...kinds.map((k) => [k.id, k.short])], view === "sales" ? "all" : view, show);
 }
 
 /** Opens one group and closes the others, keeping the menu and the cells in step. */
 function show(id) {
   view = id;
-  menu?.select(id);
+  if (menuKinds) menu.select(id === "sales" ? "all" : id);
   for (const head of document.querySelectorAll(".cell-head")) {
     head.setAttribute("aria-expanded", String(head.dataset.focus === id));
   }
@@ -127,25 +134,38 @@ function show(id) {
 
 function empty() {
   return el("div", { class: "empty" },
-    el("p", {}, "Shares, ETFs and term deposits you add will show here."),
+    el("p", {}, "Shares, ETFs, savings and term deposits you add will show here."),
     el("button", { class: "primary", type: "button", onclick: () => addSheet() }, "Add an investment"));
 }
 
-function cell({ id, label }, total) {
-  const rows = p.itemsOf(state, id).map(id === "deposit" ? depositRow : holdingRow);
+const ROWS = { share: holdingRow, etf: holdingRow, saving: savingRow, deposit: depositRow };
+const cell = ({ id, label }, total) =>
+  group(id, label, el("span", { class: "number" }, shown(formatMoney(total))), p.itemsOf(state, id).map(ROWS[id]));
+
+/** What you've sold. It sits apart because it isn't part of the total. */
+function salesCell(sales) {
+  const sum = (list) => list.reduce((total, s) => total + s.gain, 0);
+  const [net, up, down] = [sum(sales), sum(sales.filter((s) => s.gain > 0)), sum(sales.filter((s) => s.gain < 0))];
+  const both = up && down && !state.hidden
+    ? [el("p", { class: "split note number" }, el("span", {}, `Profits ${formatMoney(up)}`), el("span", {}, `Losses ${formatMoney(-down)}`))] : [];
+  return group("sales", "Profit and loss", el("span", { class: `number ${state.hidden ? "" : tone(net)}` }, shown(formatChange(net))),
+    [...both, ...sales.map(saleRow)]);
+}
+
+function group(id, label, number, rows) {
   return el("section", { class: "cell", "data-move": id },
     el("h2", {},
       el("button", {
         class: "cell-head", type: "button", "data-focus": id,
         "aria-expanded": String(view === id), "aria-controls": `items-${id}`,
         onclick: () => show(view === id ? "all" : id),
-      }, el("span", {}, label), icons.chevron(), el("span", { class: "number" }, shown(formatMoney(total))))),
+      }, el("span", {}, label), icons.chevron(), number)),
     el("div", { class: "fold", id: `items-${id}` }, el("div", { class: "fold-inner" }, el("div", { class: "items" }, rows))));
 }
 
-function row(item, name, value, note, side, sideTone, onclick) {
+function row(item, name, value, note, side, sideTone, onclick, valueTone = "") {
   return el("button", { class: "item", type: "button", title: name, "data-focus": item.id, "data-move": item.id, onclick },
-    el("span", { class: "name" }, name), el("span", { class: "number" }, shown(value)),
+    el("span", { class: "name" }, name), el("span", { class: `number ${valueTone}` }, shown(value)),
     el("span", { class: "note" }, note), el("span", { class: `note number ${sideTone}` }, side));
 }
 
@@ -162,6 +182,16 @@ function depositRow(d) {
   return row(d, d.bank, formatMoney(p.depositValue(d)), when, d.rate ? `${d.rate}%` : "", "", () => depositSheet(d.id));
 }
 
+function savingRow(a) {
+  return row(a, a.bank, formatMoney(a.amount), a.account, a.rate ? `${a.rate}%` : "", "", () => savingSheet(a.id));
+}
+
+function saleRow(s) {
+  const mood = state.hidden ? "" : tone(s.gain);
+  const percent = s.cost && !state.hidden ? formatPercent(s.gain / s.cost) : "";
+  return row(s, s.holding.name, formatChange(s.gain), `Sold ${formatDay(s.date)}`, percent, mood, () => saleSheet(s.id), mood);
+}
+
 /** Makes the change, then closes the sheet and opens the group it belongs to. A failed save leaves the sheet as it was. */
 export async function finish(change, message, undo, kind) {
   const mine = $("sheet").firstChild;
@@ -169,6 +199,8 @@ export async function finish(change, message, undo, kind) {
   if ($("sheet").firstChild === mine) $("sheet").close(); // another may have opened during a slow save
   $("cells").getBoundingClientRect(); // settles the new cell first, so it unfolds rather than snaps
   show(kind ?? view);
+  const cell = kind && document.querySelector(`[data-move="${kind}"]`);
+  setTimeout(() => cell?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }), 360); // once it has unfolded
 }
 
 /* Theme: follows the computer until you pick one. */
@@ -186,26 +218,92 @@ function applyTheme() {
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("still")));
 }
 
+/* Notifications */
+
+let planned = "[]";
+/** Hands macOS the reminders to come, whenever they've changed. */
+async function remind() {
+  if (!store.onMac) return;
+  store.stayOpen(Boolean(state.alerts.moves)).catch(() => {});
+  const reminders = plan(state);
+  const text = JSON.stringify(reminders);
+  if (text === planned) return;
+  planned = text;
+  await store.planReminders(reminders).catch(() => { planned = ""; }); // tried again on the next change
+}
+
+async function tellMoves() {
+  const moves = store.onMac ? bigMoves(state) : [];
+  if (!moves.length) return;
+  const today = p.toDay();
+  const told = {};
+  for (const { symbol, ...notice } of moves) {
+    if (await store.notify(notice).then(() => true, () => false)) told[symbol] = today;
+  }
+  await commit((s) => ({ ...s, told: { ...Object.fromEntries(Object.entries(s.told).filter(([, d]) => d === today)), ...told } }));
+}
+
+/** One click settles a top-up, from a notification or from the hub. */
+async function settle(id, answer) {
+  const before = state.savings.find((a) => a.id === id);
+  if (!before?.topUp) return;
+  const added = answer === "yes" && before.topUp.amount;
+  const said = added ? `${formatMoney(added)} added to ${before.account}`
+    : { yes: "Done. Now type the new balance", no: "I’ll ask again tomorrow", skip: "Skipped until the next one" }[answer];
+  await commit((s) => answerTopUp(s, id, answer), state.hidden && added ? `${before.account} updated` : said, (s) => p.restore(s, "savings", before));
+  if (answer === "yes" && !added) savingSheet(id);
+}
+
+/** Acts on whatever was chosen on notifications, including the one that started the app. */
+async function takeAnswers() {
+  if (!store.onMac) return;
+  for (const { id, action } of await store.takeAnswers().catch(() => [])) {
+    const [kind, item, day] = id.split(":");
+    const account = kind.startsWith("topup") && state.savings.find((a) => a.id === item);
+    // The hub may have been answered first, and a yes must never count twice.
+    if (account && action !== "open" && day > (account.topUp?.answered ?? "")) await settle(item, action);
+    else if (action === "open" && kind === "deposit") depositSheet(item);
+    else if (action === "open" && kind === "move") holdingSheet(item);
+  }
+}
+window.addEventListener("answer", takeAnswers);
+
+/** The same question as the notification, for when that was missed. */
+function questions() {
+  return state.savings.filter((a) => dueTopUp(a)).map((a) =>
+    el("section", { class: "cell ask", "data-move": `ask-${a.id}` },
+      el("p", {}, topUpQuestion(a.account, state.hidden ? null : a.topUp.amount)),
+      el("div", { class: "answers" },
+        el("button", { class: "primary", type: "button", onclick: () => settle(a.id, "yes") }, "Yes"),
+        el("button", { class: "secondary", type: "button", onclick: () => settle(a.id, "no") }, "No"),
+        el("button", { class: "secondary skip", type: "button", onclick: () => settle(a.id, "skip") }, "Skip this one"))));
+}
+
 /* Prices */
 
 let refreshed = 0;
 async function refresh() {
   const symbols = [...new Set(state.holdings.filter((h) => h.symbol && h.units).map((h) => h.symbol))];
-  if (!symbols.length || document.hidden || Date.now() - refreshed < REFRESH - 1000) return;
+  if (!symbols.length || (document.hidden && !state.alerts.moves) || Date.now() - refreshed < REFRESH - 1000) return;
   refreshed = Date.now();
   const quotes = await live.latestAll(symbols);
   // Redrawing cuts off anything mid-move, so new prices wait for it.
   const moving = $("cells").getAnimations({ subtree: true });
   await Promise.allSettled(moving.map((animation) => animation.finished));
-  if (quotes.size) await commit((s) => p.applyQuotes(s, quotes));
-  else refreshed = 0;
+  if (quotes.size) {
+    await commit((s) => p.applyQuotes(s, quotes));
+    await tellMoves();
+  } else refreshed = 0;
 }
 
 /* Start */
 
 document.documentElement.classList.toggle("see-through", store.seeThrough);
 $("add").append(icons.add());
-$("add").onclick = () => addSheet(view === "all" ? undefined : view);
+setIcon($("settings"), icons.settings(), "Settings");
+$("settings").onclick = () => settingsSheet();
+$("update").onclick = () => updateSheet();
+$("add").onclick = () => addSheet(p.KINDS.some((k) => k.id === view) ? view : undefined);
 $("hide").onclick = () => commit((s) => ({ ...s, hidden: !s.hidden }));
 $("theme").onclick = async () => {
   if (await commit((s) => ({ ...s, theme: isDark() ? "light" : "dark" }))) applyTheme();
@@ -215,7 +313,7 @@ $("retry").onclick = start;
 document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n" && !$("sheet").open && !$("hub").hidden) {
     event.preventDefault();
-    addSheet(view === "all" ? undefined : view, { instant: true });
+    addSheet(p.KINDS.some((k) => k.id === view) ? view : undefined, { instant: true });
   }
 });
 
@@ -225,11 +323,13 @@ function wake() {
   if (day !== p.toDay()) {
     day = p.toDay();
     render();
+    remind();
   }
   refresh();
 }
 window.addEventListener("focus", wake);
 setInterval(wake, 60_000);
+setInterval(() => store.onMac && lookForUpdate(), 6 * 3_600_000);
 
 async function start() {
   try {
@@ -237,15 +337,19 @@ async function start() {
   } catch (error) {
     $("problem-text").textContent = String(error);
     $("problem").hidden = false;
-    $("hide").hidden = $("theme").hidden = $("hub").hidden = $("dock").hidden = true;
+    for (const id of ["settings", "hide", "theme", "hub", "dock"]) $(id).hidden = true;
     return;
   }
   $("problem").hidden = true;
-  $("hide").hidden = $("theme").hidden = $("hub").hidden = false;
+  for (const id of ["settings", "hide", "theme", "hub"]) $(id).hidden = false;
   applyTheme();
   render();
   enter();
   refresh();
+  remind();
+  if (store.onMac) lookForUpdate();
+  takeAnswers();
+  guideOnce();
 }
 
 /** Once per launch: the total arrives, then the cells. */
