@@ -2,11 +2,11 @@ import * as p from "./portfolio.js";
 import * as store from "./store.js";
 import * as live from "./live.js";
 import { $, el, icons, segments, glide, calm } from "./dom.js";
+import { seal, rosette } from "./engraving.js";
 import { formatMoney, formatUnits, formatDay, formatChange, formatPercent, formatShare, moneyParts } from "./format.js";
 import { plan, bigMoves, dueTopUp, answerTopUp, topUpQuestion } from "./reminders.js";
 import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
 import { guide, guideOnce } from "./guide.js";
-import { seal, rosette } from "./engraving.js";
 import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, sheetError } from "./sheets.js";
 
 const REFRESH = 5 * 60_000;
