@@ -27,7 +27,7 @@ jobs:
       # new page can never be shown with an old stylesheet.
       - name: Stamp file addresses with this version
         run: |
-          sed -i -E "s#(href|src|poster)=\"([a-z/-]+\.(css|js|webp|mp4))\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" site/index.html
+          sed -i -E "s#(href|src|poster)=\"([a-z/-]+\.(css|js|webp|mp4|vtt))\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" site/index.html
           grep -q "styles.css?v=${GITHUB_SHA::8}" site/index.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
