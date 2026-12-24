@@ -1,0 +1,212 @@
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const root = document.documentElement;
+const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
+
+/* Theme: follows the system until someone picks one here. */
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (root.dataset.theme ? root.dataset.theme === "dark" : systemDark.matches);
+function showTheme() {
+  root.dataset.shown = isDark() ? "dark" : "light";
+  $(".theme").setAttribute("aria-label", `Switch to ${isDark() ? "light" : "dark"} mode`);
+}
+$(".theme").addEventListener("click", () => {
+  root.classList.add("swap");
+  root.dataset.theme = isDark() ? "light" : "dark";
+  try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+  showTheme();
+  void root.offsetHeight;
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("swap")));
+});
+systemDark.addEventListener("change", showTheme);
+showTheme();
+
+/* Example portfolio */
+$$(".cat button").forEach((button) => {
+  button.addEventListener("click", () => {
+    button.setAttribute("aria-expanded", button.getAttribute("aria-expanded") !== "true");
+  });
+});
+
+/* Sliding marker, shared by the menu and the graph ranges */
+function moveMarker(marker, target) {
+  marker.classList.toggle("on", Boolean(target));
+  if (!target) return;
+  marker.style.setProperty("--x", `${target.offsetLeft}px`);
+  marker.style.setProperty("--w", `${target.offsetWidth}px`);
+}
+
+const menuLinks = $$(".menu a");
+const sections = menuLinks.map((a) => $(a.hash));
+let current = null;
+function markSection() {
+  const line = innerHeight * 0.45;
+  const atEnd = scrollY + innerHeight >= root.scrollHeight - 2;
+  const index = atEnd ? sections.length - 1 : sections.findLastIndex((s) => s.getBoundingClientRect().top <= line);
+  if (current === index) return;
+  current = index;
+  menuLinks.forEach((a, i) => (i === index ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+  moveMarker($(".menu-marker"), menuLinks[index]);
+}
+let queued = false;
+addEventListener("scroll", () => {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; markSection(); });
+}, { passive: true });
+
+/* Example share price. Simulated: a seeded walk that always ends at the current price. */
+const NOW = 42.1;
+const DAY = 864e5;
+const date = (options) => new Intl.DateTimeFormat("en-AU", options);
+const RANGES = {
+  day:   { from: 41.62, points: 73,  swing: 0.10, seed: 11, said: "today" },
+  week:  { from: 42.88, points: 85,  swing: 0.22, seed: 5,  said: "past week",  axis: date({ weekday: "short" }), tip: date({ weekday: "long" }) },
+  month: { from: 40.35, points: 90,  swing: 0.36, seed: 23, span: 30,   said: "past month", axis: date({ day: "numeric", month: "short" }), tip: date({ day: "numeric", month: "short" }) },
+  year:  { from: 34.7,  points: 180, swing: 0.62, seed: 8,  span: 365,  said: "past year",  axis: date({ month: "short", year: "numeric" }), tip: date({ day: "numeric", month: "short", year: "numeric" }) },
+  five:  { from: 19.2,  points: 240, swing: 0.95, seed: 31, span: 1826, said: "past 5 years", axis: date({ year: "numeric" }), tip: date({ month: "short", year: "numeric" }) },
+};
+function random(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makePrices({ from, points, swing, seed }) {
+  const next = random(seed);
+  const walk = [0];
+  for (let i = 1; i < points; i++) walk.push(walk[i - 1] + (next() - 0.5) * 2 * swing);
+  const drift = walk.at(-1);
+  return walk.map((w, i) => {
+    const t = i / (points - 1);
+    return from + (NOW - from) * t + w - drift * t;
+  });
+}
+function clock(t) {
+  const minutes = 600 + Math.round(t * 360);
+  const hour = Math.floor(minutes / 60);
+  return `${hour > 12 ? hour - 12 : hour}:${String(minutes % 60).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
+}
+/* The week graph covers the last five weekdays, because markets close at weekends. */
+const weekdays = [];
+for (let d = Date.now(); weekdays.length < 5; d -= DAY) {
+  if (![0, 6].includes(new Date(d).getDay())) weekdays.unshift(d);
+}
+function stamp(range, t, kind) {
+  if (range === RANGES.day) return clock(t);
+  if (range === RANGES.week) return range[kind].format(weekdays[Math.min(4, Math.floor(t * 5))]);
+  return range[kind].format(Date.now() - (1 - t) * range.span * DAY);
+}
+
+const plot = $("[data-plot]");
+const svg = $("svg", plot);
+const cross = $(".cross", plot);
+let chart;
+
+function changeText(from, to, said) {
+  const diff = to - from;
+  const sign = diff < 0 ? "−" : "+";
+  return `${sign}${money.format(Math.abs(diff))} (${sign}${Math.abs((diff / from) * 100).toFixed(1)}%) ${said}`;
+}
+function showNow() {
+  cross.hidden = true;
+  $("[data-price]").textContent = money.format(NOW);
+  $("[data-change]").textContent = changeText(chart.prices[0], NOW, chart.range.said);
+}
+function niceStep(size) {
+  const power = 10 ** Math.floor(Math.log10(size));
+  return [1, 2, 5, 10].find((n) => n * power >= size) * power;
+}
+function drawChart() {
+  const range = RANGES[$('input[name="range"]:checked').value];
+  const prices = makePrices(range);
+  const { width, height } = plot.getBoundingClientRect();
+  const right = 52;
+  const bottom = 28;
+  const w = width - right;
+  const h = height - bottom;
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  const step = niceStep((high - low) / 3);
+  const min = Math.floor(low / step) * step;
+  const max = Math.ceil(high / step) * step;
+  const x = (i) => (i / (prices.length - 1)) * w;
+  const y = (p) => h - ((p - min) / (max - min)) * (h - 8);
+
+  let out = `<defs><linearGradient id="under" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--series)" stop-opacity=".26"/><stop offset="1" stop-color="var(--series)" stop-opacity="0"/></linearGradient></defs>`;
+  for (let p = min; p <= max + step / 2; p += step) {
+    out += `<line class="grid-line" x1="0" x2="${w}" y1="${y(p)}" y2="${y(p)}"/><text x="${width}" y="${y(p) + 4}" text-anchor="end">$${p.toFixed(step < 1 ? 2 : 0)}</text>`;
+  }
+  const line = prices.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p).toFixed(1)}`).join("");
+  out += `<path d="${line}L${w} ${h}L0 ${h}Z" fill="url(#under)"/><path class="price-line" d="${line}"/>`;
+  const ticks = width < 500 ? 3 : 5;
+  for (let i = 0; i < ticks; i++) {
+    const t = i / (ticks - 1);
+    out += `<text x="${t * w}" y="${height - 4}" text-anchor="${i === 0 ? "start" : i === ticks - 1 ? "end" : "middle"}">${stamp(range, t, "axis")}</text>`;
+  }
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.innerHTML = out;
+  svg.setAttribute("aria-label", `Example share price: ${changeText(prices[0], NOW, range.said)}. Low ${money.format(low)}, high ${money.format(high)}.`);
+  chart = { range, prices, x, y, w };
+  showNow();
+}
+plot.addEventListener("pointermove", (event) => {
+  const { prices, range, x, y, w } = chart;
+  const at = Math.max(0, Math.min(1, (event.clientX - plot.getBoundingClientRect().left) / w));
+  const i = Math.round(at * (prices.length - 1));
+  cross.hidden = false;
+  cross.style.translate = `${x(i)}px 0`;
+  cross.style.setProperty("--y", `${y(prices[i])}px`);
+  $("[data-price]").textContent = money.format(prices[i]);
+  $("[data-change]").textContent = stamp(range, i / (prices.length - 1), "tip");
+});
+plot.addEventListener("pointerleave", showNow);
+plot.addEventListener("pointercancel", showNow);
+
+const markRange = () => moveMarker($(".range-marker"), $('input[name="range"]:checked').closest("label"));
+$(".ranges").addEventListener("change", () => { markRange(); drawChart(); });
+
+/* Term deposit: $10,000 at 4.50% a year for 365 days, 183 of them already gone */
+const weeks = $("#weeks");
+function showWorth() {
+  const n = Number(weeks.value);
+  const worth = 10000 * (1 + (0.045 * (183 + n * 7)) / 365);
+  const when = n === 0 ? "today" : n === 26 ? "at maturity" : `in ${n} ${n === 1 ? "week" : "weeks"}`;
+  $("[data-worth]").textContent = money.format(worth);
+  $("[data-when]").textContent = when;
+  weeks.setAttribute("aria-valuetext", `${money.format(worth)} ${when}`);
+  weeks.style.setProperty("--done", `${(n / 26) * 100}%`);
+}
+weeks.addEventListener("input", showWorth);
+showWorth();
+
+/* Copy the clone command */
+const copy = $("[data-copy]");
+let copyTimer;
+copy.addEventListener("click", async () => {
+  let done = true;
+  try {
+    await navigator.clipboard.writeText($(".clone code").textContent);
+  } catch {
+    done = false;
+    getSelection().selectAllChildren($(".clone code"));
+  }
+  copy.textContent = done ? "Copied" : "Selected";
+  $("[data-copied]").textContent = done ? "Command copied" : "Couldn’t copy. The command is selected, so you can copy it yourself.";
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { copy.textContent = "Copy command"; }, 2000);
+});
+
+let drawnWidth = 0;
+new ResizeObserver(() => {
+  // Opening a holding changes the page height. Only a new width needs a new graph.
+  if (root.clientWidth !== drawnWidth) {
+    drawnWidth = root.clientWidth;
+    drawChart();
+  }
+  markRange();
+  current = null;
+  markSection();
+}).observe(root);
