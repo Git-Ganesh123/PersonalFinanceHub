@@ -280,6 +280,31 @@ new IntersectionObserver(([entry]) => {
 }, { threshold: 0.5 }).observe(film);
 showFilm();
 
+/* Browsers only allow silent autoplay, so the voice waits for a press. The first press starts from the beginning. */
+const soundButton = $(".sound-button");
+let heard = false;
+function showSound() {
+  soundButton.dataset.sound = film.muted ? "off" : "on";
+  $("span", soundButton).textContent = !film.muted ? "Mute" : heard ? "Unmute" : "Play with sound";
+}
+soundButton.addEventListener("click", () => {
+  film.muted = !film.muted;
+  if (film.muted) return;
+  if (!heard) film.currentTime = 0;
+  heard = true;
+  filmStopped = false;
+  playFilm();
+});
+film.addEventListener("volumechange", showSound);
+showSound();
+
+/* Captions sit under the film, where they never cover it. Each one stays until the next. */
+const captions = film.textTracks[0];
+captions.mode = "hidden";
+captions.addEventListener("cuechange", () => {
+  if (captions.activeCues.length) $(".caption").textContent = captions.activeCues[0].text;
+});
+
 /* Term deposit: $10,000 at 4.50% a year for 365 days, 183 of them already gone */
 const weeks = $("#weeks");
 function showWorth() {

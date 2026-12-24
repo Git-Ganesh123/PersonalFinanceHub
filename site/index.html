@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Finance Hub: your investments in one number</title>
-  <meta name="description" content="A private, open source Mac app for your shares, ETFs and term deposits. No account, and your holdings stay on your computer.">
+  <meta name="description" content="A private, open source Mac app for your shares, ETFs, savings and term deposits. No account, and your holdings stay on your computer.">
   <meta name="theme-color" content="#d2e4fe" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#13244a" media="(prefers-color-scheme: dark)">
   <meta property="og:title" content="Finance Hub">
-  <meta property="og:description" content="Shares, ETFs and term deposits in one number. Private, open source, on your Mac.">
+  <meta property="og:description" content="Shares, ETFs, savings and term deposits in one number. Private, open source, on your Mac.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://git-ganesh123.github.io/PersonalFinanceHub/">
   <meta property="og:image" content="https://git-ganesh123.github.io/PersonalFinanceHub/og.jpg">
@@ -47,7 +47,7 @@
       <div class="hero-in">
         <div class="pitch">
           <h1>All your investments in one number.</h1>
-          <p>A private Mac app for your shares, ETFs and term deposits. Open it, see your total, get on with your day.</p>
+          <p>A private Mac app for your shares, ETFs, savings and term deposits. Open it, see your total, get on with your day.</p>
           <a class="button" href="https://github.com/Git-Ganesh123/PersonalFinanceHub" data-magnet><span>View the code</span></a>
           <p class="status">The Mac download is on its way.</p>
         </div>
@@ -57,7 +57,7 @@
         <div class="app glass" role="group" aria-label="Example portfolio with made-up holdings">
           <div class="app-total">
             <p class="type-ui muted">Portfolio</p>
-            <p class="type-total type-number" data-total>$48,537.40</p>
+            <p class="type-total type-number" data-total>$51,737.40</p>
           </div>
           <div class="cats">
             <div class="cat">
@@ -82,6 +82,15 @@
               </ul></div></div>
             </div>
             <div class="cat">
+              <h2><button type="button" aria-expanded="false" aria-controls="c-savings">
+                <span class="type-name">Savings</span><span class="type-number">$3,200.00</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+              </button></h2>
+              <div class="fold" id="c-savings"><div><ul>
+                <li><span class="who"><b title="Example Bank">Example Bank</b><small>Bonus saver</small></span><span class="type-number">$3,200.00</span></li>
+              </ul></div></div>
+            </div>
+            <div class="cat">
               <h2><button type="button" aria-expanded="false" aria-controls="c-td">
                 <span class="type-name">Term deposits</span><span class="type-number">$10,000.00</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
@@ -101,15 +110,21 @@
       <h2 class="big">One number, until you want more.</h2>
       <figure>
         <div class="screen">
-          <video muted playsinline preload="none" width="1920" height="1080" poster="film/wide.webp" data-tall-poster="film/tall.webp" aria-label="Silent animation: a portfolio total opens into shares, ETFs and term deposits, then a share’s price graph, then closes back to the total.">
+          <video muted playsinline preload="none" width="1920" height="1080" poster="film/wide.webp" data-tall-poster="film/tall.webp" aria-label="A short tour of the app with a voiceover">
             <source src="film/tall.mp4" type="video/mp4" media="(max-width: 47rem)">
             <source src="film/wide.mp4" type="video/mp4">
+            <track kind="captions" src="film/captions.vtt" srclang="en-AU" label="English">
           </video>
+          <button class="sound-button glass" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-speaker" d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="i-waves" d="M15 9.2a4 4 0 0 1 0 5.6M17.6 6.6a7.6 7.6 0 0 1 0 10.8"/><path class="i-off" d="m15.5 9.5 5 5m0-5-5 5"/></svg>
+            <span>Play with sound</span>
+          </button>
           <button class="film-button glass" type="button" aria-label="Play animation">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5.5v13l10.5-6.5z"/><path class="i-pause" d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z"/><path class="i-replay" d="M12 6V2.5L7 7l5 4.5V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
           </button>
         </div>
-        <p class="note">Example numbers.</p>
+        <p class="caption">This is Finance Hub.</p>
+        <p class="note">Example numbers. The voice is AI-generated with ElevenLabs.</p>
       </figure>
     </section>
 
@@ -117,7 +132,7 @@
       <div class="graph-head">
         <div>
           <h2 class="big">Today, or the last five years.</h2>
-          <p>Share prices come from Yahoo Finance, so you never type them in. They can run a little late.</p>
+          <p>Share prices come from Yahoo Finance, so you never type them in. They can run a little late. The app can also graph any length you choose, such as 7 years.</p>
         </div>
         <div class="ranges" role="radiogroup" aria-label="Graph range">
           <span class="range-marker" aria-hidden="true"></span>
@@ -165,8 +180,12 @@
             <img class="on-dark" src="images/hub-dark.webp" width="800" height="1400" loading="lazy" alt="The app’s main screen: a portfolio total, with Shares opened to show two holdings">
           </li>
           <li>
-            <img class="on-light" src="images/graph-light.webp" width="800" height="1400" loading="lazy" alt="A share’s price over a year, with what it’s worth, the gain and a way to sell">
-            <img class="on-dark" src="images/graph-dark.webp" width="800" height="1400" loading="lazy" alt="A share’s price over a year, with what it’s worth, the gain and a way to sell">
+            <img class="on-light" src="images/graph-light.webp" width="800" height="1400" loading="lazy" alt="A share’s price over a year, with what it’s worth and the gain">
+            <img class="on-dark" src="images/graph-dark.webp" width="800" height="1400" loading="lazy" alt="A share’s price over a year, with what it’s worth and the gain">
+          </li>
+          <li>
+            <img class="on-light" src="images/savings-light.webp" width="800" height="1400" loading="lazy" alt="A reminder that asks if you put $20 into your saver, above savings and the profit and loss on past sales">
+            <img class="on-dark" src="images/savings-dark.webp" width="800" height="1400" loading="lazy" alt="A reminder that asks if you put $20 into your saver, above savings and the profit and loss on past sales">
           </li>
           <li>
             <img class="on-light" src="images/deposit-light.webp" width="800" height="1400" loading="lazy" alt="A term deposit with a slider that predicts its value on a later day">
@@ -185,7 +204,8 @@
             <li>How much you own</li>
             <li>How much you paid</li>
             <li>Your portfolio total</li>
-            <li>What you’ve sold</li>
+            <li>Your savings balances</li>
+            <li>What you’ve sold, and the profit or loss</li>
           </ul>
         </div>
         <div class="leaves">
@@ -195,7 +215,7 @@
             <li>Company names you search</li>
             <li>Currency pairs</li>
           </ul>
-          <p>There’s no account and no login. The key to your file is kept in your Mac’s Keychain.</p>
+          <p>The app also asks GitHub if there’s a newer version. There’s no account and no login, and the key to your file is kept in your Mac’s Keychain.</p>
         </div>
       </div>
     </section>

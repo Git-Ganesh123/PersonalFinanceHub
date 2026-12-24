@@ -2,8 +2,8 @@
 <html lang="en-AU">
 <head>
 <meta charset="utf-8">
-<title>Finance Hub: from one number to everything in it</title>
-<!-- A HyperFrames composition. To render it, put gsap.min.js and instrument-sans.woff2 beside this file, then run:
+<title>Finance Hub, a short tour</title>
+<!-- A HyperFrames composition. To render it, put gsap.min.js and instrument-sans.woff2 beside this file and voice.mp3, then run:
      npx hyperframes render . -o wide.mp4 --crf 22
      For the phone version, tall.mp4, change 1920x1080 to 1080x1350 in the two CSS rules and on #root. -->
 <script src="gsap.min.js"></script>
@@ -21,80 +21,230 @@
   .view { position: absolute; left: 64px; right: 64px; top: 60px; }
   .label { font-size: 36px; line-height: 1.3; font-weight: 500; color: #d3dcea; }
   .total { font-size: 132px; line-height: 1.12; font-weight: 600; letter-spacing: -0.03em; }
-  .row { display: flex; justify-content: space-between; height: 112px; align-items: center; font-size: 46px; font-weight: 600; }
-  #rows { position: absolute; left: 0; right: 0; top: 250px; }
-  .price { font-size: 92px; line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; }
-  #graph svg { position: absolute; left: -64px; top: 210px; overflow: visible; }
+  .row { display: flex; justify-content: space-between; height: 100px; align-items: center; font-size: 46px; font-weight: 600; }
+  #rows { position: absolute; left: 0; right: 0; top: 240px; }
+  #gain { color: #a3efc8; }
+  #kinds { position: absolute; left: 0; top: 214px; display: flex; gap: 34px; font-size: 37px; font-weight: 500; color: #e6ecf6; }
+  #held { height: 0; overflow: hidden; }
+  .held { display: flex; justify-content: space-between; height: 72px; align-items: center; font-size: 38px; color: #dde5f1; padding-left: 40px; }
+  #eye { position: absolute; right: 0; top: -4px; width: 56px; height: 56px; fill: none; stroke: #e6ecf6; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .price { position: relative; font-size: 92px; line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; }
+  .price span { display: block; }
+  #was { position: absolute; inset: 0; }
+  #graph svg { position: absolute; left: -64px; top: 200px; overflow: visible; }
+  #ranges { position: absolute; left: -12px; right: -12px; top: 566px; height: 84px; border-radius: 42px; background: #ffffff1f; display: grid; grid-template-columns: repeat(6, 1fr); align-items: center; text-align: center; font-size: 30px; font-weight: 500; }
+  #pick { position: absolute; left: 7px; top: 8px; width: 116px; height: 68px; border-radius: 34px; background: #ffffff3d; }
+  #ranges span { position: relative; }
+  .sub { font-size: 38px; line-height: 1.4; color: #dde5f1; }
+  #track, #fill { position: absolute; left: 0; top: 296px; height: 16px; border-radius: 8px; width: 752px; background: #ffffff2e; }
+  #fill { background: linear-gradient(90deg, #7c97d6, #dc8fb0 55%, #ffb27d); transform-origin: 0 0; }
+  #fillbox { position: absolute; left: 0; top: 296px; width: 752px; height: 16px; border-radius: 8px; overflow: hidden; }
+  #fillbox #fill { top: 0; }
+  #knob { position: absolute; left: -30px; top: 274px; width: 60px; height: 60px; border-radius: 50%; background: #fff; box-shadow: 0 6px 18px #0006; }
+  .ends { position: absolute; left: 0; right: 0; top: 356px; display: flex; justify-content: space-between; }
+  .field { position: absolute; top: 146px; width: 364px; height: 104px; border-radius: 34px; box-shadow: inset 0 0 0 3px #ffffff8c; padding-left: 36px; line-height: 104px; font-size: 46px; font-weight: 600; }
+  .tag { position: absolute; top: 84px; }
+  #profit { position: absolute; left: 0; top: 328px; font-size: 64px; line-height: 1.15; font-weight: 600; color: #a3efc8; }
+  #sell { position: absolute; left: 524px; top: 296px; width: 228px; height: 104px; border-radius: 34px; background: #ffffff38; display: grid; place-items: center; font-size: 42px; font-weight: 600; }
+  .fact { height: 124px; display: flex; flex-direction: column; justify-content: center; font-size: 50px; line-height: 1.2; font-weight: 600; }
+  .fact small { font-size: 36px; font-weight: 400; color: #dde5f1; }
+  #pointer { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; filter: drop-shadow(0 4px 8px #0007); }
+  #ring { position: absolute; left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 4px solid #fff; }
 </style>
 </head>
 <body>
-<div id="root" data-composition-id="root" data-start="0" data-duration="14" data-width="1920" data-height="1080" data-fps="30">
+<div id="root" data-composition-id="root" data-start="0" data-duration="44.5" data-width="1920" data-height="1080" data-fps="30">
   <div class="sky" id="night"></div>
   <div class="sky" id="dawn"></div>
   <div id="sun"></div>
   <div id="panel">
     <div class="view" id="home">
       <div class="label">Portfolio</div>
-      <div class="total">$48,537.40</div>
+      <svg id="eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M4 20 20 4"/></svg>
+      <div class="total" id="total">$51,737.40</div>
+      <div id="kinds"><span>Shares</span><span>ETFs</span><span>Savings</span><span>Term deposits</span></div>
       <div id="rows">
-        <div class="row"><span>Shares</span><span>$16,032.40</span></div>
-        <div class="row"><span>ETFs</span><span>$22,505.00</span></div>
-        <div class="row"><span>Term deposits</span><span>$10,000.00</span></div>
+        <div class="row"><span>Shares</span><span id="shares">$16,032.40</span></div>
+        <div id="held">
+          <div class="held"><span>Bluegum Foods</span><span>$5,052.00</span></div>
+          <div class="held"><span>Kite Energy</span><span>$5,778.40</span></div>
+          <div class="held"><span>Tidal Rail</span><span>$5,202.00</span></div>
+        </div>
+        <div class="row"><span>ETFs</span><span id="etfs">$22,505.00</span></div>
+        <div class="row"><span>Savings</span><span id="savings">$3,200.00</span></div>
+        <div class="row"><span>Term deposits</span><span id="deposits">$10,000.00</span></div>
+        <div class="row" id="result"><span>Profit and loss</span><span id="gain">+$480.00</span></div>
       </div>
     </div>
     <div class="view" id="graph">
       <div class="label">Bluegum Foods</div>
-      <div class="price">$42.10</div>
+      <div class="price"><span id="was">$42.04</span><span id="now">$42.10</span></div>
       <svg width="880" height="330" viewBox="0 0 880 330">
         <defs>
           <linearGradient id="under" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8fe3b8" stop-opacity=".42"/><stop offset="1" stop-color="#8fe3b8" stop-opacity="0"/></linearGradient>
           <clipPath id="reveal"><rect id="wipe" x="0" y="-20" width="880" height="380"/></clipPath>
         </defs>
         <g clip-path="url(#reveal)"><path id="area" fill="url(#under)"/><path id="line" fill="none" stroke="#a3efc8" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></g>
-        <circle id="dot" r="11" fill="#a3efc8" stroke="#14233f" stroke-width="5"/>
       </svg>
+      <div id="ranges"><div id="pick"></div><span>Day</span><span>Week</span><span>Month</span><span>Year</span><span>5Y</span><span>Custom</span></div>
+    </div>
+    <div class="view" id="deposit">
+      <div class="label">Example Bank, 4.5% a year</div>
+      <div class="price" id="worth">$10,225.62</div>
+      <div class="sub" id="when">Today, with $225.62 interest</div>
+      <div id="track"></div><div id="fillbox"><div id="fill"></div></div><div id="knob"></div>
+      <div class="sub ends"><span>Today</span><span>Last day</span></div>
+    </div>
+    <div class="view" id="sale">
+      <div class="label">Sell Bluegum Foods</div>
+      <div class="sub tag" style="left: 0">Shares</div><div class="field" style="left: 0"><span id="units">120</span></div>
+      <div class="sub tag" style="left: 388px">Price each</div><div class="field" style="left: 388px">$42.10</div>
+      <div class="sub" style="position: absolute; top: 280px">Profit</div><div id="profit">$0.00</div>
+      <div id="sell">Sell</div>
+    </div>
+    <div class="view" id="private">
+      <div class="fact">No account</div>
+      <div class="fact">No bank login</div>
+      <div class="fact">One encrypted file<small>on your own computer</small></div>
     </div>
   </div>
+  <div id="ring"></div>
+  <svg id="pointer" viewBox="0 0 24 24"><path d="M3 2v17l4.6-4.2 3 6.7 3-1.3-3-6.6H17z" fill="#fff" stroke="#14233f" stroke-width="1.2" stroke-linejoin="round"/></svg>
+  <audio id="voice" src="voice.mp3" data-start="0.6" data-duration="42" data-track-index="1" data-volume="1"></audio>
 </div>
 <script>
-  // The same made-up price path every time: a seeded walk that ends at the current price.
-  let seed = 8;
-  const next = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const N = 90, walk = [0];
-  for (let i = 1; i < N; i++) walk.push(walk[i - 1] + (next() - 0.5) * 34);
-  const pts = walk.map((w, i) => { const t = i / (N - 1); return [t * 800, 235 - 175 * t + (w - walk[N - 1] * t)]; });
-  const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
-  document.getElementById("line").setAttribute("d", d);
-  document.getElementById("area").setAttribute("d", `${d}L800 330L0 330Z`);
-  document.getElementById("dot").setAttribute("cx", pts[N - 1][0]);
-  document.getElementById("dot").setAttribute("cy", pts[N - 1][1]);
+  // Made-up price paths, the same every time: one seeded walk for each range.
+  const N = 90;
+  function path(seed, wobble, rise) {
+    const next = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const walk = [0];
+    for (let i = 1; i < N; i++) walk.push(walk[i - 1] + (next() - 0.5) * wobble);
+    const ys = walk.map((w, i) => { const t = i / (N - 1); return 150 + rise / 2 - rise * t + (w - walk[N - 1] * t); });
+    const line = ys.map((y, i) => `${i ? "L" : "M"}${((i / (N - 1)) * 880).toFixed(1)} ${y.toFixed(1)}`).join("");
+    return { line, area: `${line}L880 330L0 330Z` };
+  }
+  const paths = [path(8, 34, 60), path(21, 30, 20), path(5, 32, 110), path(14, 36, 150), path(33, 30, 190), path(41, 28, 215)];
+  gsap.set("#line", { attr: { d: paths[0].line } });
+  gsap.set("#area", { attr: { d: paths[0].area } });
 
   const tl = gsap.timeline({ paused: true, defaults: { ease: "power3.out" } });
+  const at = (spoken) => spoken + 0.6; // times below are moments in the recording, which starts at 0.6 s
+  const text = (id, value, time) => tl.set(id, { innerText: value }, time);
+
   // One slow sunrise under everything
-  tl.fromTo("#sun", { y: 560 }, { y: 0, duration: 12.5, ease: "sine.inOut" }, 0);
-  tl.to("#dawn", { opacity: 1, duration: 12.5, ease: "sine.inOut" }, 0);
+  tl.fromTo("#sun", { y: 560 }, { y: 0, duration: 42, ease: "sine.inOut" }, 0);
+  tl.to("#dawn", { opacity: 1, duration: 42, ease: "sine.inOut" }, 0);
 
   gsap.set("#panel", { yPercent: -50 });
-  tl.set("#graph", { opacity: 0 }, 0);
-  tl.set("#rows .row", { opacity: 0 }, 0);
+  gsap.set("#ring, #pointer, #slash, #graph, #deposit, #sale, #private, #units, #kinds span, #rows .row, .fact", { opacity: 0 });
+  gsap.set("#fill", { scaleX: 0 });
 
-  // The number opens
-  tl.to("#panel", { height: 690, duration: 0.8 }, 2.6);
-  tl.fromTo("#rows .row", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, stagger: 0.22 }, 2.95);
+  // The pointer lives in panel coordinates measured from the centre of the frame.
+  const move = (x, y, time, duration = 0.6) => tl.to("#pointer", { x, y, duration, ease: "power2.inOut" }, time - duration);
+  const press = (x, y, time) => {
+    tl.to("#pointer", { scale: 0.86, duration: 0.09, ease: "power1.out" }, time - 0.09);
+    tl.to("#pointer", { scale: 1, duration: 0.2 }, time);
+    tl.set("#ring", { x, y }, time - 0.01);
+    tl.fromTo("#ring", { scale: 0.4, opacity: 0.8 }, { scale: 1.25, opacity: 0, duration: 0.5, immediateRender: false }, time);
+  };
+  const swap = (from, to, time, height) => {
+    tl.to(from, { opacity: 0, duration: 0.25, ease: "power1.out" }, time);
+    tl.to(to, { opacity: 1, duration: 0.45 }, time + 0.25);
+    tl.to("#panel", { height, duration: 0.6 }, time + 0.1);
+  };
 
-  // A share and its graph
-  tl.to("#home", { opacity: 0, duration: 0.35, ease: "power1.out" }, 6.4);
-  tl.to("#graph", { opacity: 1, duration: 0.5 }, 6.7);
-  tl.to("#panel", { height: 640, duration: 0.6 }, 6.6);
-  tl.fromTo("#wipe", { scaleX: 0 }, { scaleX: 1, duration: 1.9, ease: "power2.inOut", transformOrigin: "0 0" }, 7.0);
-  tl.fromTo("#dot", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 8.7);
+  // "your shares, ETFs, savings and term deposits as one number"
+  tl.to("#panel", { height: 372, duration: 0.6 }, at(2.2));
+  [2.5, 3.1, 4.0, 4.55].forEach((time, i) => tl.to(`#kinds span:nth-child(${i + 1})`, { opacity: 1, duration: 0.4 }, at(time)));
 
-  // Back to one number
-  tl.to("#graph", { opacity: 0, duration: 0.35, ease: "power1.out" }, 10.7);
-  tl.set("#rows .row", { opacity: 0 }, 10.7);
-  tl.to("#panel", { height: 330, duration: 0.8 }, 10.9);
-  tl.to("#home", { opacity: 1, duration: 0.6 }, 11.2);
-  tl.set({}, {}, 14);
+  // "Open it up, and you can see what's inside."
+  const categories = "#rows .row:not(#result)";
+  tl.set("#result", { height: 0 }, 0);
+  tl.to("#kinds", { opacity: 0, duration: 0.2, ease: "power1.out" }, at(6.7));
+  tl.to("#panel", { height: 730, duration: 0.8 }, at(6.8));
+  tl.fromTo(categories, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, stagger: 0.12, immediateRender: false }, at(6.9));
+  tl.set("#pointer", { x: 420, y: 330 }, 0);
+  tl.to("#pointer", { opacity: 1, duration: 0.3 }, at(7.4));
+  move(-150, -18, at(8.15), 0.75);
+  press(-150, -18, at(8.25));
+  tl.to("#held", { height: 216, duration: 0.7 }, at(8.3));
+  tl.to("#panel", { height: 946, duration: 0.7 }, at(8.3));
+
+  // "Choose a share, and its price keeps itself up to date."
+  move(-60, -40, at(9.75), 0.5);
+  press(-60, -40, at(9.9));
+  swap("#home", "#graph", at(10.0), 770);
+  tl.fromTo("#wipe", { scaleX: 0 }, { scaleX: 1, duration: 1.7, ease: "power2.inOut", transformOrigin: "0 0" }, at(10.25));
+  tl.fromTo("#was", { opacity: 1, y: 0 }, { opacity: 0, y: -22, duration: 0.3 }, at(11.6));
+  tl.fromTo("#now", { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.4 }, at(11.65));
+
+  // "a day, a week, a month, a year, five years, or any length you choose"
+  const pickX = -330, step = 776 / 6, pickY = -385 + 60 + 566 + 46;
+  move(pickX, pickY, at(11.2), 0.9);
+  [14.35, 15.05, 15.8, 16.55, 17.6].forEach((time, i) => {
+    const x = pickX + step * (i + 1);
+    move(x, pickY, at(time), 0.4);
+    press(x, pickY, at(time));
+    tl.to("#pick", { x: step * (i + 1), duration: 0.4 }, at(time));
+    const next = paths[i + 1], morph = { duration: 0.55, ease: "power2.inOut" };
+    tl.to("#line", { attr: { d: next.line }, ...morph }, at(time));
+    tl.to("#area", { attr: { d: next.area }, ...morph }, at(time));
+  });
+
+  // "For a term deposit, slide to any day before it ends"
+  swap("#graph", "#deposit", at(18.85), 540);
+  const railY = -270 + 60 + 304;
+  move(-370, railY + 6, at(20.1), 0.8);
+  const from = at(20.4), slide = 2.9, ease = gsap.parseEase("sine.inOut");
+  tl.to("#pointer", { scale: 0.9, duration: 0.12 }, from - 0.12);
+  tl.to("#pointer", { x: 382, duration: slide, ease: "sine.inOut" }, from);
+  tl.to("#knob", { x: 752, duration: slide, ease: "sine.inOut" }, from);
+  tl.to("#fill", { scaleX: 1, duration: slide, ease: "sine.inOut" }, from);
+  const money = new Intl.NumberFormat("en-AU", { style: "currency", currency: "AUD" });
+  let shownDay = 0;
+  for (let i = 1; i <= slide * 30; i++) {
+    const day = Math.round(182 * ease(i / (slide * 30)));
+    if (day === shownDay) continue;
+    shownDay = day;
+    const interest = (10000 * 0.045 * (183 + day)) / 365; // $10,000 for a year, 183 days in
+    text("#worth", money.format(10000 + interest), from + i / 30);
+    text("#when", `In ${day} days, with ${money.format(interest)} interest`, from + i / 30);
+  }
+  tl.to("#pointer", { scale: 1, duration: 0.2 }, from + slide);
+
+  // "When you sell something, record the sale, and see what you made or lost."
+  swap("#deposit", "#sale", at(23.8), 520);
+  const sellY = -260 + 60 + 296 + 50;
+  tl.set("#units", { opacity: 1 }, at(25.0));
+  text("#profit", "$480.00", at(25.05));
+  move(262, sellY, at(25.6), 0.9);
+  press(262, sellY, at(25.8));
+  text("#total", "$46,685.40", at(26.1));
+  text("#shares", "$10,980.40", at(26.1));
+  tl.set("#held", { height: 0 }, at(26.1));
+  tl.set("#result", { height: 100 }, at(26.1));
+  swap("#sale", "#home", at(26.05), 830);
+  tl.fromTo("#result", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.5, immediateRender: false }, at(26.75));
+
+  move(60, -20, at(26.9), 0.6);
+
+  // "one button hides every amount"
+  move(341, -336, at(29.8), 0.9);
+  press(341, -336, at(29.95));
+  tl.to("#slash", { opacity: 1, duration: 0.15 }, at(29.95));
+  ["#total", "#shares", "#etfs", "#savings", "#deposits", "#gain"].forEach((id) => text(id, "•••••", at(29.95)));
+  tl.set("#gain", { color: "#f3f6fb" }, at(29.95));
+
+  // "There's no account to make, and no bank login. Your numbers stay in one encrypted file"
+  tl.to("#pointer", { opacity: 0, duration: 0.25 }, at(31.4));
+  swap("#home", "#private", at(31.6), 492);
+  [32.1, 33.35, 35.5].forEach((time, i) => tl.fromTo(`.fact:nth-child(${i + 1})`, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.5 }, at(time)));
+
+  // "Finance Hub. One number, until you want more."
+  text("#total", "$46,685.40", at(38.2));
+  tl.set("#slash, #rows .row", { opacity: 0 }, at(38.25));
+  swap("#private", "#home", at(38.25), 330);
+  tl.set({}, {}, 44.5);
 
   window.__timelines = window.__timelines || {};
   window.__timelines["root"] = tl;

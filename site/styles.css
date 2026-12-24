@@ -150,13 +150,18 @@ h1 { font-size: clamp(2.75rem, 1.5rem + 4.6vw, 5.25rem); line-height: 1; letter-
 .film { padding-block-start: clamp(5rem, 11vw, 9rem); }
 .screen { position: relative; border-radius: clamp(1.25rem, 3vw, 2rem); overflow: clip; background: #0d1a33; box-shadow: 0 2rem 4.5rem -2.5rem var(--shadow); }
 .screen video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-.film .note { margin-block-start: 1rem; }
-/* The film is dark in both modes, so its button keeps the dark glass. */
+.caption { margin-block-start: 1.5rem; min-height: 2lh; font-size: var(--text-heading); text-wrap: balance; }
+.film .note { margin-block-start: 0.5rem; }
+/* The film is dark in both modes, so its buttons keep the dark glass. */
 .film-button { color-scheme: dark; color: #f3f6fb; position: absolute; inset: auto 1rem 1rem auto; width: 2.75rem; height: 2.75rem; border-radius: 50%; display: grid; place-items: center; }
 .film-button svg { width: 1.375rem; fill: currentColor; }
 .film-button path { display: none; }
 [data-state="play"] .i-play, [data-state="pause"] .i-pause, [data-state="replay"] .i-replay { display: block; }
-.film-button:active { scale: 0.96; }
+.sound-button { color-scheme: dark; color: #f3f6fb; position: absolute; inset: auto auto 1rem 1rem; min-height: 2.75rem; padding-inline: 0.875rem 1.125rem; border-radius: 1.375rem; display: flex; align-items: center; gap: 0.5rem; font-size: var(--text-ui); font-weight: var(--weight-medium); }
+.sound-button svg { width: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.sound-button .i-speaker { fill: currentColor; }
+[data-sound="on"] .i-off, [data-sound="off"] .i-waves { display: none; }
+:is(.film-button, .sound-button):active { scale: 0.96; }
 
 /* Graph */
 .graphs { padding-block: clamp(5rem, 11vw, 9rem) 0; }
@@ -211,7 +216,7 @@ input[type="range"] { --track-rest: light-dark(#c3cddd, #46506a); border-radius:
 
 /* Screenshots */
 .screens { padding-block-start: clamp(5rem, 11vw, 9rem); }
-.shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 3vw, 2.5rem); margin-block: 3.5rem 1.5rem; }
+.shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(1rem, 2vw, 1.75rem); margin-block: 3.5rem 1.5rem; }
 .shots img { display: block; width: 100%; height: auto; border-radius: 1.5rem; box-shadow: 0 0 0 1px var(--line), 0 1.5rem 3.5rem -1.75rem var(--shadow); }
 :root[data-shown="dark"] .on-light, :root:not([data-shown="dark"]) .on-dark { display: none; }
 
@@ -234,6 +239,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1r
 footer a { color: var(--text); padding-block: 0.25rem; }
 
 @media (max-width: 56rem) {
+  .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-in { grid-template-columns: minmax(0, 1fr); padding-block: 6rem 3.5rem; gap: 2.5rem; min-height: 0; }
   .stage { width: 100%; max-width: 32rem; }
   .hero .sun-disc { --sun: 20rem; right: -5rem; bottom: -2.25rem; }
@@ -247,7 +253,7 @@ footer a { color: var(--text); padding-block: 0.25rem; }
   .menu a { min-height: 2.75rem; padding-inline: clamp(0.5rem, 3.4vw, 1rem); }
   .split { grid-template-columns: minmax(0, 1fr); }
   .screen video { aspect-ratio: 4 / 5; }
-  .shots { grid-template-columns: repeat(3, min(17rem, 76vw)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin-inline: calc(var(--gutter) * -1); padding: 0.25rem var(--gutter) 2rem; margin-block: 2.25rem 0; scroll-padding-inline: var(--gutter); scrollbar-width: none; }
+  .shots { grid-template-columns: repeat(4, min(17rem, 76vw)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin-inline: calc(var(--gutter) * -1); padding: 0.25rem var(--gutter) 2rem; margin-block: 2.25rem 0; scroll-padding-inline: var(--gutter); scrollbar-width: none; }
   .shots li { scroll-snap-align: start; }
   figcaption { flex-direction: column; } /* keeps the graph still while the price text changes */
   .ranges { width: 100%; }
@@ -259,6 +265,7 @@ footer a { color: var(--text); padding-block: 0.25rem; }
 }
 
 @media (max-width: 23rem) {
+  .caption { min-height: 3lh; }
   .app { padding-inline: 0.5rem; }
   .cat button { gap: 0.5rem; }
   .cat h2 { font-size: var(--text-body); }
