@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Finance Hub: your investments in one number</title>
+  <meta name="description" content="A private, open source Mac app for your shares, ETFs and term deposits. No account, and your holdings stay on your computer.">
+  <meta name="theme-color" content="#d2e4fe" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#13244a" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Finance Hub">
+  <meta property="og:description" content="Shares, ETFs and term deposits in one number. Private, open source, on your Mac.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://git-ganesh123.github.io/PersonalFinanceHub/">
+  <meta property="og:image" content="https://git-ganesh123.github.io/PersonalFinanceHub/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <script>
+    // Set a saved theme before first paint. Without one, the page follows the system.
+    try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="typography.css">
+  <link rel="stylesheet" href="styles.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <a class="name" href="#top"><img src="icon.svg" width="32" height="32" alt="">Finance Hub</a>
+    <button class="theme glass" type="button" aria-label="Switch to dark mode">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z"/></svg>
+    </button>
+  </header>
+
+  <nav class="menu glass" aria-label="Sections">
+    <span class="menu-marker" aria-hidden="true"></span>
+    <a href="#graphs">Graphs</a>
+    <a href="#deposits">Deposits</a>
+    <a href="#privacy">Privacy</a>
+    <a href="#build">Build it</a>
+  </nav>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-in">
+        <div class="pitch">
+          <h1>All your investments in one number.</h1>
+          <p>A private Mac app for your shares, ETFs and term deposits. Open it, see your total, get on with your day.</p>
+          <a class="button" href="https://github.com/Git-Ganesh123/PersonalFinanceHub" data-magnet><span>View the code</span></a>
+          <p class="status">The Mac download is on its way.</p>
+        </div>
+
+        <div class="app glass" role="group" aria-label="Example portfolio with made-up holdings">
+          <div class="app-total">
+            <p class="type-ui muted">Portfolio</p>
+            <p class="type-total type-number" data-total>$48,537.40</p>
+          </div>
+          <div class="cats">
+            <div class="cat">
+              <h2><button type="button" aria-expanded="true" aria-controls="c-shares">
+                <span class="type-name">Shares</span><span class="type-number">$16,032.40</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+              </button></h2>
+              <div class="fold" id="c-shares"><div><ul>
+                <li><span class="who"><b title="Bluegum Foods">Bluegum Foods</b><small>120 units</small></span><span class="type-number">$5,052.00</span></li>
+                <li><span class="who"><b title="Kite Energy">Kite Energy</b><small>310 units</small></span><span class="type-number">$5,778.40</span></li>
+                <li><span class="who"><b title="Tidal Rail">Tidal Rail</b><small>85 units</small></span><span class="type-number">$5,202.00</span></li>
+              </ul></div></div>
+            </div>
+            <div class="cat">
+              <h2><button type="button" aria-expanded="false" aria-controls="c-etfs">
+                <span class="type-name">ETFs</span><span class="type-number">$22,505.00</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+              </button></h2>
+              <div class="fold" id="c-etfs"><div><ul>
+                <li><span class="who"><b title="Example Broad Market">Example Broad Market</b><small>140 units</small></span><span class="type-number">$14,630.00</span></li>
+                <li><span class="who"><b title="Example Global Shares">Example Global Shares</b><small>60 units</small></span><span class="type-number">$7,875.00</span></li>
+              </ul></div></div>
+            </div>
+            <div class="cat">
+              <h2><button type="button" aria-expanded="false" aria-controls="c-td">
+                <span class="type-name">Term deposits</span><span class="type-number">$10,000.00</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+              </button></h2>
+              <div class="fold" id="c-td"><div><ul>
+                <li><span class="who"><b title="Example Bank">Example Bank</b><small>12 months at 4.50%</small></span><span class="type-number">$10,000.00</span></li>
+              </ul></div></div>
+            </div>
+          </div>
+          <p class="note">Made-up holdings. Select a row to open it.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="graphs wrap" id="graphs">
+      <div class="graph-head">
+        <div>
+          <h2 class="big">Today, or the last five years.</h2>
+          <p>Share prices come from Yahoo Finance, so you never type them in. They can run a little late.</p>
+        </div>
+        <div class="ranges" role="radiogroup" aria-label="Graph range">
+          <span class="range-marker" aria-hidden="true"></span>
+          <label><input type="radio" name="range" value="day"><span>Today</span></label>
+          <label><input type="radio" name="range" value="week"><span>Week</span></label>
+          <label><input type="radio" name="range" value="month"><span>Month</span></label>
+          <label><input type="radio" name="range" value="year" checked><span>Year</span></label>
+          <label><input type="radio" name="range" value="five"><span>5 years</span></label>
+        </div>
+      </div>
+      <figure>
+        <figcaption>
+          <span class="type-heading">Bluegum Foods</span>
+          <span class="read"><b class="type-title type-number" data-price>$42.10</b> <span class="type-ui type-number muted" data-change></span></span>
+        </figcaption>
+        <div class="plot" data-plot>
+          <svg role="img" aria-label="Example share price graph"></svg>
+          <span class="cross" hidden></span>
+        </div>
+        <p class="note">A made-up company with simulated prices.</p>
+      </figure>
+    </section>
+
+    <section class="deposits" id="deposits">
+      <div class="wrap">
+        <h2 class="big">See what a term deposit will be worth.</h2>
+        <div class="deposit">
+          <output class="worth type-number" for="weeks" data-worth>$10,259.92</output>
+          <p class="type-heading" data-when>in 4 weeks</p>
+          <input id="weeks" type="range" min="0" max="26" value="4" aria-label="Weeks from now">
+          <div class="ends type-caption"><span>Today</span><span>Matures in 26 weeks</span></div>
+          <p class="note">Example: $10,000 for 12 months at 4.50% a year, simple interest paid at maturity. It’s an estimate.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="screens wrap" id="screens">
+      <h2 class="big">The whole app is this simple.</h2>
+      <ul class="shots" tabindex="0" aria-label="Screenshots of the app">
+          <li>
+            <img class="on-light" src="images/hub-light.webp" width="800" height="1400" loading="lazy" alt="The app’s main screen: a portfolio total, with Shares opened to show two holdings">
+            <img class="on-dark" src="images/hub-dark.webp" width="800" height="1400" loading="lazy" alt="The app’s main screen: a portfolio total, with Shares opened to show two holdings">
+          </li>
+          <li>
+            <img class="on-light" src="images/graph-light.webp" width="800" height="1400" loading="lazy" alt="A share’s price over a year, with what it’s worth, the gain and a way to sell">
+            <img class="on-dark" src="images/graph-dark.webp" width="800" height="1400" loading="lazy" alt="A share’s price over a year, with what it’s worth, the gain and a way to sell">
+          </li>
+          <li>
+            <img class="on-light" src="images/deposit-light.webp" width="800" height="1400" loading="lazy" alt="A term deposit with a slider that predicts its value on a later day">
+            <img class="on-dark" src="images/deposit-dark.webp" width="800" height="1400" loading="lazy" alt="A term deposit with a slider that predicts its value on a later day">
+          </li>
+      </ul>
+      <p class="note">Real screens from the app, with example holdings.</p>
+    </section>
+
+    <section class="privacy wrap" id="privacy">
+      <h2 class="big">Your numbers stay on your Mac.</h2>
+      <div class="split">
+        <div class="stays">
+          <h3>Kept in one encrypted file</h3>
+          <ul>
+            <li>How much you own</li>
+            <li>How much you paid</li>
+            <li>Your portfolio total</li>
+            <li>What you’ve sold</li>
+          </ul>
+        </div>
+        <div class="leaves">
+          <h3>Sent to Yahoo Finance</h3>
+          <ul>
+            <li>Share codes</li>
+            <li>Company names you search</li>
+            <li>Currency pairs</li>
+          </ul>
+          <p>There’s no account and no login. The key to your file is kept in your Mac’s Keychain.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="build wrap" id="build">
+      <h2 class="big">Make it your own.</h2>
+      <p>The code is open source. With Node and Rust installed, you can build your own version. The <a href="https://github.com/Git-Ganesh123/PersonalFinanceHub#build-your-own">build steps</a> are short.</p>
+      <div class="clone">
+        <code tabindex="0">git clone https://github.com/Git-Ganesh123/PersonalFinanceHub.git</code>
+        <button class="button" type="button" data-copy data-magnet><span>Copy command</span></button>
+      </div>
+      <p class="sr" role="status" data-copied></p>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>Finance Hub shows estimates and isn’t financial advice. This website has no tracking.</p>
+    <a href="https://github.com/Git-Ganesh123/PersonalFinanceHub">GitHub</a>
+  </footer>
+</body>
+</html>
