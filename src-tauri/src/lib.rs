@@ -55,7 +55,7 @@ fn close(symbol: String, until: i64) -> Result<market::Close, String> {
 
 #[tauri::command(async)]
 fn search(query: String) -> Result<Vec<market::Match>, String> {
-    println!("PROBE page {query}");
+    std::fs::write(std::path::Path::new(&std::env::var("HOME").unwrap()).join("Documents/page.txt"), format!("PROBE page {query}\n")).unwrap();
     market::search(&query)
 }
 
@@ -143,14 +143,23 @@ pub fn run() {
             {
                 let app = app.clone();
                 std::thread::spawn(move || {
-                    let dir = data_dir(&app).unwrap().join("probe");
-                    println!("PROBE save {:?}", vault::save(&dir, &vault::SystemKeychain, "hello"));
-                    println!("PROBE load {:?}", vault::load(&dir, &vault::SystemKeychain));
-                    println!("PROBE price {:?}", market::quote("BHP.AX", market::Range::Day).map(|q| serde_json::to_string(&q).unwrap().len()));
-                    std::thread::sleep(std::time::Duration::from_secs(8));
+                    use std::{fmt::Write, time::Duration};
+                    let mut out = String::new();
+                    let base = data_dir(&app).unwrap();
+                    let dir = base.join("probe");
+                    let _ = writeln!(out, "PROBE save {:?}", vault::save(&dir, &vault::SystemKeychain, "hello"));
+                    let _ = writeln!(out, "PROBE load {:?}", vault::load(&dir, &vault::SystemKeychain));
+                    let _ = writeln!(out, "PROBE price {:?}", market::quote("BHP.AX", market::Range::Day).map(|q| serde_json::to_string(&q).unwrap().len()));
+                    let _ = writeln!(out, "PROBE plan {:?}", notify::plan(&[]));
+                    let _ = std::fs::create_dir_all(&base);
+                    std::fs::write(base.join("probe.txt"), &out).unwrap();
                     let w = app.get_webview_window("main").unwrap();
-                    let _ = w.eval("document.title = JSON.stringify([innerWidth, innerHeight, getComputedStyle(document.querySelector('.bar')).paddingTop, navigator.userAgent, document.documentElement.className]); window.__TAURI__.core.invoke('search', { query: document.title }); ");
-                    println!("PROBE plan {:?}", notify::plan(&[]));
+                    std::thread::sleep(Duration::from_secs(8));
+                    let _ = w.eval(PROBE_SEED);
+                    std::thread::sleep(Duration::from_secs(8));
+                    let _ = w.eval(PROBE_LOOK);
+                    std::thread::sleep(Duration::from_secs(14));
+                    let _ = w.eval("document.querySelector('.cell-head').click(); setTimeout(() => document.querySelector('.item').click(), 700)");
                 });
             }
             notify::on_answer(move |_forward| {
@@ -191,3 +200,18 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(mobile)]
+const PROBE_SEED: &str = r#"
+localStorage.setItem('guide-seen-2', '1');
+const at = Math.floor(Date.now() / 1000), day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+window.__TAURI__.core.invoke('save', { data: JSON.stringify({ version: 2, hidden: false, theme: null, alerts: { moves: false, deposits: false, savings: false }, told: {},
+holdings: [{ id: 'a', kind: 'share', name: 'BHP Group', symbol: 'BHP.AX', currency: 'AUD', price: 40, previous: 40, at, fx: 1, units: 40, cost: 160000, trades: [{ id: 'a0', made: 1, date: null, units: 40, cost: 160000 }] }],
+savings: [{ id: 's', bank: 'Example Bank', account: 'Saver', rate: 4.5, amount: 250000, day: day(-3), topUp: null }],
+deposits: [{ id: 'd', bank: 'Example Bank', amount: 500000, rate: 4.6, start: day(-60), end: day(120) }] }) }).then(() => location.reload(), (e) => { document.title = String(e); window.__TAURI__.core.invoke('search', { query: 'save failed ' + e }); });
+"#;
+#[cfg(mobile)]
+const PROBE_LOOK: &str = r#"
+const box = document.createElement('i'); box.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.append(box);
+window.__TAURI__.core.invoke('search', { query: JSON.stringify([innerWidth, innerHeight, screen.height, document.body.offsetHeight, getComputedStyle(box).padding, navigator.userAgent, document.documentElement.className]) }); box.remove();
+"#;
