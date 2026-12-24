@@ -75,9 +75,12 @@ export const submitRow = (caption, output, label = "Add") =>
     el("div", { class: "sum" }, el("span", { class: "note" }, caption), output),
     el("button", { class: "primary", type: "submit" }, label));
 
+/** Amounts and counts get the digits face. Words and dates keep the text one. */
+const isFigure = (value) => /\d/.test(value) && !/[a-z]/.test(value);
+
 export const facts = (...pairs) =>
   el("dl", { class: "facts" }, pairs.filter(Boolean).map(([term, value, tint]) =>
-    el("div", {}, el("dt", {}, term), el("dd", { class: tint ?? "" }, value))));
+    el("div", {}, el("dt", {}, term), el("dd", { class: `${isFigure(value) ? "number" : ""} ${tint ?? ""}`.trim() }, value))));
 
 export function actionRow({ node, input, error }, label, extra) {
   const box = el("div", { class: "with-extra" });

@@ -2,6 +2,7 @@ import * as p from "./portfolio.js";
 import * as store from "./store.js";
 import * as live from "./live.js";
 import { $, el, icons, segments, glide, calm } from "./dom.js";
+import { seal, rosette } from "./engraving.js";
 import { formatMoney, formatUnits, formatDay, formatChange, formatPercent, formatShare, moneyParts } from "./format.js";
 import { plan, bigMoves, dueTopUp, answerTopUp, topUpQuestion } from "./reminders.js";
 import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
@@ -169,7 +170,7 @@ function renderMix(kinds, totals) {
 
 const ROWS = { share: holdingRow, etf: holdingRow, saving: savingRow, deposit: depositRow };
 const cell = ({ id, label }, total) =>
-  group(id, label, el("span", { class: "number" }, shown(formatMoney(total))), p.itemsOf(state, id).map(ROWS[id]));
+  group(id, label, seal(id), el("span", { class: "number" }, shown(formatMoney(total))), p.itemsOf(state, id).map(ROWS[id]));
 
 /** What you've sold. It sits apart because it isn't part of the total. */
 function salesCell(sales) {
@@ -177,18 +178,18 @@ function salesCell(sales) {
   const [net, up, down] = [sum(sales), sum(sales.filter((s) => s.gain > 0)), sum(sales.filter((s) => s.gain < 0))];
   const both = up && down && !state.hidden
     ? [el("p", { class: "split note number" }, el("span", {}, `Profits ${formatMoney(up)}`), el("span", {}, `Losses ${formatMoney(-down)}`))] : [];
-  return group("sales", "Profit and loss", el("span", { class: `number ${state.hidden ? "" : tone(net)}` }, shown(formatChange(net))),
+  return group("sales", "Profit and loss", null, el("span", { class: `number ${state.hidden ? "" : tone(net)}` }, shown(formatChange(net))),
     [...both, ...sales.map(saleRow)]);
 }
 
-function group(id, label, number, rows) {
+function group(id, label, mark, number, rows) {
   return el("section", { class: "cell", "data-move": id },
     el("h2", {},
       el("button", {
         class: "cell-head", type: "button", "data-focus": id,
         "aria-expanded": String(isOpen(id)), "aria-controls": `items-${id}`,
         onclick: () => show(view === id ? "all" : id),
-      }, el("span", {}, label), icons.chevron(), number)),
+      }, mark, el("span", {}, label), icons.chevron(), number)),
     el("div", { class: "fold", id: `items-${id}` }, el("div", { class: "fold-inner" }, el("div", { class: "items" }, rows))));
 }
 
@@ -335,6 +336,7 @@ if (store.onPhone) {
   followKeyboard();
 }
 $("add").append(icons.add());
+$("hub").before(rosette());
 setIcon($("settings"), icons.settings(), "Settings");
 setIcon($("help"), icons.help(), "How to use Finance Hub");
 $("help").onclick = () => guide();

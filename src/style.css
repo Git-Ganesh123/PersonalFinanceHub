@@ -5,8 +5,14 @@
   font-stretch: 75% 100%;
 }
 
+@font-face { font-family: "Unbounded"; src: url("fonts/unbounded.woff2") format("woff2"); font-weight: 200 900; }
+/* Holds only digits and the signs around them. Anything else falls back to the text face. */
+@font-face { font-family: "Martian Mono Digits"; src: url("fonts/martian-mono-digits.woff2") format("woff2"); font-weight: 400 800; }
+
 :root {
   color-scheme: light dark;
+  --display: "Unbounded", "Instrument Sans", system-ui, sans-serif;
+  --digits: "Martian Mono Digits", "Instrument Sans", system-ui, sans-serif;
 
   /* First light: cool sky above, warmth low on the horizon. */
   --sky-top: light-dark(oklch(0.915 0.04 258), oklch(0.265 0.066 262));
@@ -68,7 +74,7 @@ html {
 }
 body {
   height: 100%; overflow: hidden;
-  display: flex; flex-direction: column;
+  display: flex; flex-direction: column; isolation: isolate;
   background: var(--ground);
   color: var(--ink);
   font: 400 1rem/1.45 "Instrument Sans", system-ui, sans-serif;
@@ -84,7 +90,8 @@ h1, h2 { font: inherit; }
 svg { flex: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 path:not([fill]) { fill: none; }
 
-.number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.number { font-family: var(--digits); font-size: 0.875em; font-weight: 500; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note.number { font-size: 0.75rem; font-weight: 400; }
 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note { color: var(--quiet); font-size: 0.8125rem; line-height: 1.4; }
 .up, .note.up { color: var(--up); }
@@ -132,28 +139,61 @@ main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; s
 .total { padding-inline: 4px; margin-bottom: 28px; }
 .total h1 { color: var(--quiet); }
 .total-number {
-  font-size: min(5rem, calc((100cqi - 8px) / (var(--chars, 8) * 0.5)));
-  font-weight: 600; font-stretch: 80%; line-height: 1.12; letter-spacing: -0.025em;
+  font-size: min(5rem, calc((100cqi - 8px) / (var(--chars, 8) * 0.64)));
+  font-family: var(--display); font-weight: 800; line-height: 1.2; letter-spacing: -0.06em;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.cents { color: var(--quiet); }
+.cents { color: var(--quiet); margin-inline-start: 0.04em; }
 .today { min-height: 1.45em; font-variant-numeric: tabular-nums; }
+
+/* The banknote pattern behind the total. It fades out before it reaches small text. */
+.rosette {
+  position: fixed; z-index: -1; width: 520px; height: 520px; inset: -130px auto auto calc(50% - 150px); pointer-events: none;
+  fill: none; stroke: url("#engraving"); stroke-width: 1.7; opacity: 0.45;
+  mask: linear-gradient(transparent 34%, #000 42% 55%, transparent 78%), linear-gradient(90deg, transparent 16%, #000 48%); mask-composite: intersect;
+}
+/* With nothing added yet, the hint sits where the pattern would run. */
+body:has(.empty) .rosette { mask-image: linear-gradient(transparent 34%, #000 42% 46%, transparent 56%), linear-gradient(90deg, transparent 16%, #000 48%); }
+.rosette stop:nth-child(1) { stop-color: light-dark(#2f62d9, #7fb0ff); }
+.rosette stop:nth-child(2) { stop-color: light-dark(#7a55d1, #b79bff); }
+.rosette stop:nth-child(3) { stop-color: light-dark(#d0478f, #ff9ccb); }
+.rosette stop:nth-child(4) { stop-color: light-dark(#d9691c, #ffb37a); }
+.seal {
+  width: 34px; height: 34px; margin-inline: -4px 4px; stroke-width: 34;
+  color: light-dark(var(--kind), color-mix(in oklab, var(--kind) 55%, white));
+}
+[data-kind="share"] { --kind: var(--share); }
+[data-kind="etf"] { --kind: var(--etf); }
+[data-kind="saving"] { --kind: var(--saving); }
+[data-kind="deposit"] { --kind: var(--deposit); }
 
 /* Cells */
 .cells { display: grid; gap: 10px; }
 .cell {
-  border: 1px solid transparent; border-radius: 22px; overflow: hidden; background: var(--cell);
+  border: 1px solid transparent; border-radius: 22px; overflow: hidden; background: var(--cell); container-type: inline-size;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   box-shadow: 0 6px 22px var(--shade);
 }
 .cell-head {
   width: 100%; min-height: 62px; padding-inline: 18px;
   display: flex; align-items: center; gap: 8px;
-  font-size: 1.125rem; font-weight: 600;
+  font-size: 1.125rem;
 }
-.cell-head svg { width: 14px; height: 14px; stroke-width: 2.2; color: var(--quiet); transition: transform 350ms var(--ease); }
-.cell-head[aria-expanded="true"] svg { transform: rotate(90deg); }
+.cell-head > span:not(.number) { font: 700 0.875em/1.3 var(--display); letter-spacing: -0.02em; }
+.cell-head .number { font-weight: 700; }
+.cell-head svg:not(.seal) { width: 14px; height: 14px; stroke-width: 2.2; color: var(--quiet); transition: transform 350ms var(--ease); }
+.cell-head[aria-expanded="true"] svg:not(.seal) { transform: rotate(90deg); }
 .cell-head > span { white-space: nowrap; }
 .cell-head .number { margin-inline-start: auto; }
+/* In a narrow cell the amount goes under the name, so neither gets cut off. */
+@container (max-width: 420px) {
+  .cell-head { display: grid; grid-template: "seal name chevron" auto "seal amount chevron" auto / auto 1fr auto; align-content: center; row-gap: 1px; }
+  .cell-head .seal { grid-area: seal; }
+  .cell-head > span:not(.number) { grid-area: name; }
+  .cell-head svg:not(.seal) { grid-area: chevron; }
+  .cell-head .number { grid-area: amount; justify-self: start; margin: 0; }
+  .cell-head:not(:has(.seal)) { grid-template: "name chevron" auto "amount chevron" auto / 1fr auto; }
+}
 .cell-head:focus-visible, .item:focus-visible { outline-offset: -4px; border-radius: 20px; }
 
 .cell[data-move="sales"] { margin-top: 14px; }
@@ -258,8 +298,8 @@ dialog[open]::backdrop { opacity: 1; }
   dialog[open]::backdrop { opacity: 0; }
 }
 /* The hub slips out of focus behind an open sheet. */
-#hub, .dock { transition: filter 200ms ease-out; }
-body:has(dialog[open]) :is(#hub, .dock) { filter: blur(6px); }
+#hub, .dock, .rosette { transition: filter 200ms ease-out; }
+body:has(dialog[open]) :is(#hub, .dock, .rosette) { filter: blur(6px); }
 dialog.resizing { overflow: hidden; }
 dialog.held { transition: none; }
 dialog.leaving::backdrop { opacity: 0; }
@@ -267,7 +307,7 @@ dialog.instant, dialog.instant::backdrop { transition: none; }
 .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .sheet-head > div { min-width: 0; }
 .sheet-head h2:focus { outline: none; }
-.sheet-head h2 { font-size: 1.25rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.sheet-head h2 { font: 700 1.0625rem/1.4 var(--display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .sheet-head .icon { margin: -6px -8px 0 0; }
 .kinds { margin-bottom: 18px; }
 
@@ -288,7 +328,7 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .submit .primary { min-width: 88px; }
 .submit { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 4px; }
 .sum { display: grid; min-width: 0; }
-.sum b { font-size: 1.25rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.sum b { font: 700 1.125rem/1.4 var(--digits); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 
 .matches {
   position: absolute; inset: calc(100% + 6px) 0 auto; z-index: 1; max-height: 212px; overflow-y: auto; overscroll-behavior: contain;
@@ -325,6 +365,7 @@ span.choice { position: relative; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; margin-block: 18px; }
 .facts dt { color: var(--quiet); font-size: 0.8125rem; }
 .facts dd { font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 600; }
+.facts .number { font-size: 0.875rem; line-height: 1.6; white-space: normal; }
 
 /* Settings and the guide */
 h3 { font: inherit; font-weight: 600; }
@@ -368,7 +409,7 @@ h3:focus { outline: none; }
 .dots .on { width: 20px; background: var(--ink); opacity: 1; }
 
 /* Graph and prediction */
-.price { font-size: 2.25rem; font-weight: 600; font-stretch: 85%; line-height: 1.15; letter-spacing: -0.02em; }
+.price { font: 700 1.875rem/1.3 var(--display); letter-spacing: -0.05em; }
 .graph > .note { min-height: 1.4em; }
 .plot { overflow-x: clip; height: 160px; margin: 12px -20px; transition: opacity 150ms ease-out; }
 .waiting { opacity: 0.35; }
@@ -417,7 +458,7 @@ input[type="range"]::-webkit-slider-thumb {
   .icon:hover:not(:active) { background: var(--hover); }
   .item:hover:not(:active), .matches li:hover { background: var(--hover); }
   .add-cell:hover,
-  .cell-head:hover svg, .segments label:hover > span { color: var(--ink); }
+  .cell-head:hover svg:not(.seal), .segments label:hover > span { color: var(--ink); }
   .primary:hover:not(:active) { opacity: 0.9; }
 }
 /* Fingers need bigger targets, and iOS zooms into any field with text under 16px. */
@@ -463,7 +504,7 @@ input[type="range"]::-webkit-slider-thumb {
 .phone .cell-head > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .phone .toast { bottom: calc(12px + var(--safe-end)); }
 @media (prefers-reduced-motion: reduce) {
-  .fold, .thumb, .cell-head svg, .toggle > input::before, .dots span { transition: none; }
+  .fold, .thumb, .cell-head svg:not(.seal), .toggle > input::before, .dots span { transition: none; }
   dialog, .toast, .icon:active, .primary:active, .secondary:active, .add:active, .add-cell:active { transform: none !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
@@ -489,8 +530,14 @@ input[type="range"]::-webkit-slider-thumb {
   }
   .total, .cells { max-width: none; margin: 0; }
   .total { position: sticky; top: 0; container-type: inline-size; }
+  .rosette {
+    --at: calc(122px + clamp(20px, 7vh, 88px)); /* the middle of the total */
+    width: 700px; height: 700px; inset: calc(var(--at) - 350px) auto auto calc(31vw - 330px); stroke-width: 1.5;
+    mask-image: linear-gradient(#000 calc(50% + 30px), transparent calc(50% + 110px)), linear-gradient(90deg, transparent 16%, #000 48%);
+  }
+  body:has(.empty) .rosette { mask-image: linear-gradient(#000 calc(50% + 30px), transparent calc(50% + 110px)), linear-gradient(90deg, transparent 16%, #000 48%, #000 calc(330px + 2vw), transparent calc(330px + 9vw)); }
   .total h1 { font-size: 1.125rem; }
-  .total-number { font-size: min(7.5rem, calc((100cqi - 8px) / (var(--chars, 8) * 0.5))); }
+  .total-number { font-size: min(7.5rem, calc((100cqi - 8px) / (var(--chars, 8) * 0.64))); }
   .today { font-size: 1.125rem; }
   .cells { gap: 16px; align-items: start; }
   .cell { border-radius: 26px; }
@@ -508,12 +555,8 @@ input[type="range"]::-webkit-slider-thumb {
   .mix-bar span:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
   .mix ul { list-style: none; padding: 0; margin-top: 18px; display: grid; gap: 10px; }
   .mix li { display: flex; align-items: center; gap: 10px; }
-  .mix li .number { margin-inline-start: auto; font-weight: 600; }
+  .mix li .number { margin-inline-start: auto; }
   .mix-dot { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--kind); }
-  [data-kind="share"] { --kind: var(--share); }
-  [data-kind="etf"] { --kind: var(--etf); }
-  [data-kind="saving"] { --kind: var(--saving); }
-  [data-kind="deposit"] { --kind: var(--deposit); }
 
   dialog:not(.center) {
     inset: 12px 12px 12px auto; margin: 0; width: min(480px, 44vw); max-width: none; height: calc(100% - 24px); max-height: none;

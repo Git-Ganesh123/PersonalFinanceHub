@@ -103,4 +103,4 @@ The Apple secrets for signing and notarising are listed in [`release.yml`](.gith
 
 ## Licence
 
-[MIT](LICENSE). The bundled typeface, [Instrument Sans](https://github.com/Instrument/instrument-sans), has its own [open licence](src/fonts/OFL.txt).
+[MIT](LICENSE). The bundled typefaces have their own open licences: [Instrument Sans](https://github.com/Instrument/instrument-sans) ([licence](src/fonts/OFL.txt)), [Unbounded](https://github.com/w3f/unbounded) ([licence](src/fonts/OFL-unbounded.txt)) and [Martian Mono](https://github.com/evilmartians/mono) ([licence](src/fonts/OFL-martianmono.txt)).
