@@ -30,6 +30,11 @@ public static class Press {
         ((IAnswer)made).Activate("", chosen, IntPtr.Zero, 0);
     }
 }
+public static class Desktop {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    public static bool Shows(string title) { return IsWindowVisible(FindWindow(null, title)); }
+}
 '@
 
 function Step($name, [scriptblock]$do) {
@@ -57,6 +62,18 @@ try {
     Step 'Open' { Start-Process $app; Page 'first' }
     Start-Sleep 3; Picture 'open'
 
+    Step 'Ask Windows which notifications it has' {
+        # Only the older PowerShell can ask.
+        $counts = powershell -NoProfile -Command {
+            $app = 'io.github.git-ganesh123.personalfinancehub.reminders'
+            $manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+            @($manager::CreateToastNotifier($app).GetScheduledToastNotifications()).Count
+            @($manager::History.GetHistory($app)).Count
+        }
+        Write-Host "Waiting for their day: $($counts[0]). Shown: $($counts[1])."
+        if ([int]$counts[0] -lt 10 -or [int]$counts[1] -ne 1) { throw 'Some are missing' }
+    }
+
     Step 'Press Yes while it is open' { [Press]::Button("yes|topup:s1:$((Get-Date).ToString('yyyy-MM-dd'))"); Page 'answered' }
 
     Step 'Open it twice' { Start-Process $app; Start-Sleep 5; if ((Running).Count -ne 1) { throw "$((Running).Count) copies are running" } }
@@ -64,9 +81,9 @@ try {
     Step 'Close the window, and bring it back' {
         (Running)[0].CloseMainWindow() | Out-Null; Start-Sleep 3
         if ((Running).Count -ne 1) { throw 'Closing the window quit the app' }
-        if ((Get-Process personal-finance-hub).MainWindowHandle -ne 0) { throw 'The window is still there' }
+        if ([Desktop]::Shows('Finance Hub')) { throw 'The window is still there' }
         Start-Process $app; Start-Sleep 5
-        if ((Get-Process personal-finance-hub).MainWindowHandle -eq 0) { throw 'The window did not come back' }
+        if (-not [Desktop]::Shows('Finance Hub')) { throw 'The window did not come back' }
     }
 
     Quit
