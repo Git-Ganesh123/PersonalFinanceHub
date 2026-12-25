@@ -9,6 +9,7 @@ const moment = {
   week: new Intl.DateTimeFormat(LOCALE, { weekday: "short", hour: "numeric", minute: "2-digit" }),
   month: new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" }),
 };
+const stamp = new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const sign = (n) => (n > 0 ? "+" : n < 0 ? "−" : "");
 
 export const formatMoney = (cents) => money.format(cents / 100);
@@ -33,6 +34,9 @@ export const formatDay = (text) => {
   const [y, m, d] = text.split("-").map(Number);
   return day.format(new Date(y, m - 1, d));
 };
+/** When something happened: just the time for today, or the day as well. */
+export const formatStamp = (seconds, now = new Date()) =>
+  (new Date(seconds * 1000).toDateString() === now.toDateString() ? moment.day : stamp).format(new Date(seconds * 1000));
 export const formatTime = (seconds, range) => (moment[range] ?? day).format(new Date(seconds * 1000));
 
 /** Splits "$1,234.50" into "$1,234" and ".50", so the cents can be drawn more quietly. */

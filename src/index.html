@@ -10,6 +10,7 @@
   <body>
     <header class="bar" data-tauri-drag-region>
       <button class="update" id="update" type="button" hidden>Update ready</button>
+      <button class="icon" id="refresh" type="button" hidden></button>
       <button class="icon" id="help" type="button"></button>
       <button class="icon" id="settings" type="button"></button>
       <button class="icon" id="hide" type="button"></button>
@@ -21,8 +22,9 @@
         <h1>Portfolio</h1>
         <p class="total-number" id="total-number"></p>
         <p class="today" id="today"></p>
-        <section class="over-time" id="over-time" aria-label="Shares and ETFs over time" hidden>
-          <p class="note reading"><span class="which"><span class="choice" id="over-time-which" hidden></span> <span id="over-time-name"></span></span><span class="number" id="over-time-value"></span></p>
+        <section class="over-time" id="over-time" aria-labelledby="over-time-title" hidden>
+          <h2 id="over-time-title">Value of <span id="over-time-one"></span><span class="choice" id="over-time-which" hidden></span></h2>
+          <p class="note reading"><span id="over-time-name"></span><span class="number" id="over-time-value"></span></p>
           <div class="plot" id="over-time-plot"></div>
           <div class="ranges" id="over-time-ranges"></div>
         </section>
