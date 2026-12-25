@@ -37,12 +37,71 @@ function ring(radius, swell, petals, turns, ripple = 0, ripples = 0) {
 const engrave = (node, lines) => { node.innerHTML = `<svg viewBox="0 0 1000 1000">${lines}</svg>`; };
 const PETALS = { share: 6, etf: 9, saving: 5, deposit: 12 };
 for (const node of $$(".seal")) engrave(node, ring(330, 130, PETALS[node.dataset.kind], 4));
-const fade = [0, 1, 2, 3].map((n) => `<stop offset="${n / 3}"/>`).join("");
-engrave($(".rosette"),
-  `<defs><linearGradient id="engraving" gradientUnits="userSpaceOnUse" x1="60" y1="120" x2="940" y2="880">${fade}</linearGradient></defs>`
-  + ring(400, 72, 12, 12, 16, 36) + ring(262, 62, 12, 10) + ring(140, 46, 8, 8));
-
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+/* The big engraving behind the example portfolio. Its rings turn slowly against each other
+   while a wave travels round them. It rests out of view, and stays still for less motion. */
+const rosette = $(".rosette");
+const ink = rosette.appendChild(document.createElement("canvas")).getContext("2d");
+const RINGS = [
+  { radius: 400, swell: 72, petals: 12, turns: 12, ripple: 16, ripples: 36, spin: 0.04 },
+  { radius: 262, swell: 62, petals: 12, turns: 10, ripple: 0, ripples: 0, spin: -0.055 },
+  { radius: 140, swell: 46, petals: 8, turns: 8, ripple: 0, ripples: 0, spin: 0.08 },
+];
+const INKS = { light: ["#2f62d9", "#7a55d1", "#d0478f", "#d9691c"], dark: ["#7fb0ff", "#b79bff", "#ff9ccb", "#ffb37a"] };
+const TAU = 2 * Math.PI;
+function drawRosette(seconds, open = 1) {
+  const size = ink.canvas.width;
+  ink.setTransform(size / 1000, 0, 0, size / 1000, 0, 0);
+  ink.clearRect(0, 0, 1000, 1000);
+  const colours = ink.createLinearGradient(60, 120, 940, 880);
+  INKS[root.dataset.shown].forEach((colour, i) => colours.addColorStop(i / 3, colour));
+  ink.strokeStyle = colours;
+  ink.lineWidth = 1.5;
+  for (const { radius, swell, petals, turns, ripple, ripples, spin } of RINGS) {
+    const steps = petals * 20;
+    for (let turn = 0; turn < turns; turn++) {
+      const shift = (TAU * turn) / turns;
+      ink.beginPath();
+      for (let step = 0; step < steps; step++) {
+        const angle = (TAU * step) / steps;
+        const wave = Math.sin(3 * angle - seconds * 0.7);
+        const r = radius + 9 * open * wave
+          + swell * open * (1 + 0.16 * wave) * Math.sin(petals * angle + shift + seconds * 0.12)
+          + ripple * open * Math.sin(ripples * angle - shift - seconds * 0.5);
+        const at = angle + seconds * spin;
+        ink.lineTo(500 + r * Math.cos(at), 500 + r * Math.sin(at));
+      }
+      ink.closePath();
+      ink.stroke();
+    }
+  }
+}
+let turning = 0;
+let turned = 0; // seconds of movement so far, so it carries on from where it rested
+let lastFrame = 0;
+/* It starts as plain circles, and the petals open over the first moments. */
+const opened = () => (lessMotion.matches ? 1 : 1 - (1 - Math.min(1, turned / 1.8)) ** 4);
+function turnRosette(now) {
+  turning = requestAnimationFrame(turnRosette);
+  if (now - lastFrame < 30) return; // about 30 frames a second is plenty at this speed
+  turned += Math.min(now - lastFrame, 100) / 1000;
+  lastFrame = now;
+  drawRosette(turned, opened());
+}
+let rosetteSeen = false;
+function runRosette() {
+  cancelAnimationFrame(turning);
+  if (lessMotion.matches) drawRosette(0);
+  else if (rosetteSeen) turning = requestAnimationFrame(turnRosette);
+}
+new ResizeObserver(() => {
+  ink.canvas.width = ink.canvas.height = Math.round(rosette.offsetWidth * Math.min(devicePixelRatio, 2));
+  drawRosette(turned, opened());
+}).observe(rosette);
+new IntersectionObserver(([entry]) => { rosetteSeen = entry.isIntersecting; runRosette(); }).observe(rosette);
+lessMotion.addEventListener("change", runRosette);
+new MutationObserver(() => { if (lessMotion.matches) drawRosette(0); }).observe(root, { attributeFilter: ["data-shown"] });
 
 /* Magnetic buttons: lean a few pixels toward a nearby mouse, then settle back.
    Only the visible pill moves. The link or button around it stays put, so the click target never does. */
@@ -336,6 +395,7 @@ function showWorth() {
   $("[data-when]").textContent = when;
   weeks.setAttribute("aria-valuetext", `${money.format(worth)} ${when}`);
   weeks.style.setProperty("--done", `${(n / 26) * 100}%`);
+  $(".deposits .sun-disc").style.setProperty("--risen", n / 26);
 }
 weeks.addEventListener("input", showWorth);
 showWorth();
