@@ -43,7 +43,7 @@ function splitCard() {
   if (!found) return null;
   const { holding: h, trade } = found;
   const answer = (right, message) => () =>
-    commit((s) => p.answerSplit(s, h.id, trade.date, right), message, message && ((s) => p.restoreHolding(s, h)));
+    commit((s) => p.answerSplit(s, h.id, trade.date, right), message, message && ((s) => p.restore(s, "holdings", h)));
   return card(`split-${h.id}`, `${h.name} turned ${splitWords(h, trade)}.`,
     now().hidden ? "Your count was updated to match." : `So you now have ${formatUnits(h.units)} ${unitWord(h)}.`,
     ["That’s right", answer(true)], ["That’s wrong", answer(false, `${h.name} is back to how it was`)]);
@@ -56,7 +56,7 @@ function dividendCard(events) {
   const many = list.length > 1;
   const answer = (choice, message) => () => commit((s) => (choice === "later" ? p.askDividendsLater(s, h.id, p.addDays(p.toDay(), 7))
     : p.setDividends(s, h.id, Object.fromEntries(list.map(([day, cents]) => [day, choice === "yes" ? cents : 0])))),
-  message, (s) => p.restoreHolding(s, h));
+  message, (s) => p.restore(s, "holdings", h));
   const about = now().hidden ? "" : ` of about ${formatMoney(total)}`;
   return card(`dividend-${h.id}`,
     many ? `Did you get ${list.length} dividends${about} from ${h.name}?` : `Did you get a dividend${about} from ${h.name}?`,
@@ -81,7 +81,7 @@ export function dividendsSheet(id) {
   const node = form(async () => {
     const values = readAll(...fields);
     if (values) await finish((s) => p.setDividends(s, id, Object.fromEntries(days.map((day, i) => [day, values[i]]))), "Dividends updated",
-      (s) => p.restoreHolding(s, h), h.kind);
+      (s) => p.restore(s, "holdings", h), h.kind);
   }, el("div", { class: "pair" }, fields.map((f) => f.node)), el("button", { class: "primary wide", type: "submit" }, "Save"));
   showSheet("Dividends", h.name, [
     el("p", { class: "said" }, "These are estimates. Change any that your statement shows differently."),

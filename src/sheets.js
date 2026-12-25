@@ -7,7 +7,7 @@ import { $, el, icons, segments, calm } from "./dom.js";
 import { field, dayField, chooseField, companyField, readAll, form, submitRow, actionRow, facts, text, positive, NUMBER } from "./fields.js";
 import { BANKS, TYPES, ALSO } from "./banks.js";
 import { ruleFor } from "./rules.js";
-import { dividendsSheet, savingsNote } from "./asks.js";
+import { dividendsSheet, savingsNote, splitWords } from "./asks.js";
 import { readBalance } from "./statement.js";
 import { EVERY, topUpDays, topUpQuestion, bonusDone, answerBonus } from "./reminders.js";
 import { allowed } from "./settings.js";
@@ -179,6 +179,9 @@ function holdingForm(kind) {
   return node;
 }
 
+/** Shows what's saved, ready to be corrected. */
+const fill = (...pairs) => pairs.forEach(([f, value]) => { f.input.value = value ?? ""; });
+
 const bankField = (onpick) =>
   chooseField("Bank", text("Enter the bank name."), () => Object.keys(BANKS).map((name) => ({ name, also: ALSO[name] })), onpick);
 
@@ -202,7 +205,8 @@ function ruleNote(a) {
         (s) => p.restore(s, "savings", a)) }, `Done for ${month}`));
 }
 
-function savingForm() {
+/** Adds an account, or corrects one when it's given. */
+function savingForm(old) {
   const bank = bankField(() => account.input.focus());
   // The bank's own accounts come first, then the general kinds.
   const account = chooseField("Account type", text("Enter the account type."), () => {
@@ -211,15 +215,20 @@ function savingForm() {
   });
   const balance = balanceField("Balance now");
   const rate = rateField("Interest % (optional)", true);
+  if (old) fill([bank, old.bank], [account, old.account], [balance, old.amount / 100], [rate, old.rate]);
   return form(async () => {
     const values = readAll(bank, account, balance, rate);
     if (!values) return;
     const [b, a, amount, r] = values;
+    if (old) {
+      return finish((s) => p.changeSaving(s, old.id, { bank: b, account: a, amount, rate: r, day: balance.day() }), `${a} updated`,
+        (s) => p.restore(s, "savings", old), "saving");
+    }
     const id = crypto.randomUUID();
     await finish((s) => p.openSaving(s, { id, bank: b, account: a, amount, rate: r, day: balance.day() }), `${a} added`,
       (s) => p.remove(s, "savings", id), "saving");
   }, bank.node, account.node, el("div", { class: "pair" }, balance.node, rate.node), balance.file,
-    el("button", { class: "primary wide", type: "submit" }, "Add"));
+    el("button", { class: "primary wide", type: "submit" }, old ? "Save" : "Add"));
 }
 
 /** A balance you can type, or read from a file the bank gave you. `day` is when it was right. */
@@ -261,7 +270,8 @@ function balanceField(caption) {
   return { ...balance, file, day: () => day ?? p.toDay() };
 }
 
-function depositForm() {
+/** Adds a deposit, or corrects one when it's given. */
+function depositForm(old) {
   const bank = bankField();
   const amount = field("Amount", positive("Enter an amount above 0."), NUMBER);
   const months = field("Term in months", (value) => {
@@ -275,17 +285,22 @@ function depositForm() {
     return value;
   }, { type: "date" });
   start.input.value = p.toDay();
-  const result = el("b", {}, formatMoney(0));
+  if (old) fill([bank, old.bank], [amount, old.amount / 100], [rate, old.rate], [months, p.monthsOf(old)], [start, old.start]);
+  const result = el("b", {}, formatMoney(old ? p.depositAtMaturity(old) : 0));
 
   const node = form(async () => {
     const values = readAll(bank, amount, rate, months, start);
     if (!values) return;
     const [b, a, r, m, s] = values;
+    if (old) {
+      return finish((all) => p.changeDeposit(all, old.id, { bank: b, amount: a, rate: r, months: m, start: s }), `${b} updated`,
+        (all) => p.restore(all, "deposits", old), "deposit");
+    }
     const id = crypto.randomUUID();
     await finish((all) => p.openDeposit(all, { id, bank: b, amount: a, rate: r, months: m, start: s }), `${b} added`,
       (all) => p.remove(all, "deposits", id), "deposit");
   }, bank.node, el("div", { class: "pair" }, amount.node, rate.node),
-    el("div", { class: "pair" }, months.node, start.node), submitRow("At maturity", result));
+    el("div", { class: "pair" }, months.node, start.node), submitRow("At maturity", result, old ? "Save" : "Add"));
   node.addEventListener("input", () => {
     const [a, r, m, s] = [amount, rate, months, start].map((f) => f.peek());
     const draft = { amount: a ?? 0, rate: m && s ? r ?? 0 : 0, months: m ?? 0, start: s ?? p.toDay(), bank: "" };
@@ -326,8 +341,95 @@ export function holdingSheet(id) {
     ),
     savingsNote(h),
     el("button", { class: "secondary wide", type: "button", onclick: () => sellSheet(h.id) }, "Sell"),
-    h.dividends && !now().hidden ? el("button", { class: "secondary wide below", type: "button", onclick: () => dividendsSheet(h.id) }, "Dividends") : null,
+    editRow(() => (h.trades.length > 1 || h.dividends ? entriesSheet(id) : tradeSheet(id, h.trades[0].id)),
+      () => (h.trades.some((t) => t.units < 0) ? entriesSheet(id) : deleteHolding(h))),
   ].filter(Boolean));
+}
+
+/** Correcting or removing something isn't a sale, so neither touches profit and loss. */
+const editRow = (edit, remove, label = "Delete") =>
+  el("div", { class: "pair below" },
+    el("button", { class: "secondary", type: "button", onclick: edit }, "Edit"),
+    el("button", { class: "secondary", type: "button", onclick: remove }, label));
+
+const deleteHolding = (h) => finish((s) => p.remove(s, "holdings", h.id), `${h.name} deleted`, (s) => p.restore(s, "holdings", h));
+
+/** Every buy, sale and split of one holding, and its dividends, each open to correction. */
+function entriesSheet(id) {
+  const h = now().holdings.find((item) => item.id === id);
+  const sold = h.trades.some((t) => t.units < 0);
+  showSheet(h.name, "Choose what to correct", [
+    el("div", { class: "entries" }, h.trades.map((t) => {
+      if (t.split) return entry(`Turned ${splitWords(h, t)}`, "", formatDay(t.date), () => splitSheet(h, t));
+      const amount = t.units > 0 ? t.cost : t.got;
+      return entry(`${t.units > 0 ? "Bought" : "Sold"} ${shown(formatUnits(Math.abs(t.units)))}`, amount === undefined ? "" : shown(formatMoney(amount)),
+        t.date ? formatDay(t.date) : "No date", () => tradeSheet(id, t.id));
+    }), h.dividends ? entry("Dividends", shown(formatMoney(p.dividendsOf(h))), "The ones you’ve answered", () => dividendsSheet(id)) : null),
+    el("button", { class: "secondary wide", type: "button", onclick: () => deleteHolding(h) }, sold ? "Delete all of it, sales too" : "Delete all of it"),
+    sold ? el("p", { class: "note apart" }, "Its sales also leave Profit and loss.") : null,
+  ].filter(Boolean));
+}
+
+const entry = (name, number, note, onclick) =>
+  el("button", { class: "item", type: "button", onclick },
+    el("span", { class: "name" }, name), el("span", { class: "number" }, number), el("span", { class: "note" }, note));
+
+/** A split comes with the prices, so it can be taken out but not changed. */
+function splitSheet(h, trade) {
+  const day = formatDay(trade.date);
+  showSheet("Share split", h.name, [
+    el("p", { class: "said" }, `On ${day}, it turned ${splitWords(h, trade)}. If that’s wrong, delete it and your count goes back.`),
+    el("button", { class: "secondary wide", type: "button", onclick: () => finish((s) => p.answerSplit(s, h.id, trade.date, false), "Split deleted",
+      (s) => p.restore(s, "holdings", h)) }, "Delete this split"),
+  ]);
+}
+
+/** Corrects or removes one buy or sale. Amounts are in your own currency, which is how they're kept. */
+function tradeSheet(id, tradeId) {
+  const h = now().holdings.find((item) => item.id === id);
+  const trade = h.trades.find((t) => t.id === tradeId);
+  const bought = trade.units > 0;
+  const count = Math.abs(trade.units);
+  const amount = bought ? trade.cost : trade.got; // sales from the first version have none
+  const foreign = h.symbol && h.currency !== CURRENCY ? ` (${CURRENCY})` : "";
+  const word = unitWord(h, 2);
+  const name = field("Name", text("Enter a name."));
+  const units = field(`${word[0].toUpperCase()}${word.slice(1)} ${bought ? "bought" : "sold"}`, positive("Enter a number above 0."), NUMBER);
+  const price = field(`${bought ? "Price you paid" : "Price sold"} each${foreign}`,
+    (value) => (amount === undefined && !value.trim() ? null : positive("Enter a price above 0.")(value)), NUMBER);
+  const date = dayField(bought ? "Date bought (optional)" : "Date sold", { optional: bought || !trade.date });
+  const each = amount === undefined ? "" : String(Number((amount / count / 100).toFixed(4)));
+  fill([name, h.name], [units, count], [price, each], [date, trade.date]);
+  const total = el("b", {}, "");
+  /** The saved total stays exact unless its price or number changes, because the price shown is rounded. */
+  const worth = (n, paid) => (n === count && price.input.value === each ? amount : p.purchaseCost(n, paid));
+  const update = () => { total.textContent = formatMoney(worth(units.peek() ?? 0, price.peek() ?? 0) ?? 0); };
+  update();
+
+  const undo = (s) => p.restore(s, "holdings", h);
+  const group = bought ? h.kind : "sales";
+  const node = form(async () => {
+    const values = readAll(...(h.symbol ? [] : [name]), units, price, date);
+    if (!values) return;
+    const [n, paid, day] = values.slice(-3);
+    const change = { units: bought ? n : -n, date: day };
+    if (paid !== null) change[bought ? "cost" : "got"] = worth(n, paid);
+    const problem = p.tradeProblem(h, tradeId, change);
+    if (problem) return sheetError(problem);
+    const title = h.symbol ? h.name : values[0];
+    await finish((s) => {
+      const next = p.changeTrade(s, id, tradeId, change);
+      return { ...next, holdings: next.holdings.map((item) => (item.id === id ? { ...item, name: title } : item)) };
+    }, `${title} updated`, undo, group);
+  }, h.symbol ? null : name.node, el("div", { class: "pair" }, units.node, price.node), date.node, submitRow(bought ? "Total paid" : "Sold for", total, "Save"));
+  node.addEventListener("input", update);
+  const remove = () => {
+    const problem = p.tradeProblem(h, tradeId, null);
+    if (problem) return sheetError(problem);
+    return finish((s) => p.removeTrade(s, tradeId), `${bought ? "Purchase" : "Sale"} deleted`, undo);
+  };
+  showSheet(`Edit ${bought ? "purchase" : "sale"}`, h.symbol ? h.name : null, [node,
+    el("button", { class: "secondary wide apart", type: "button", onclick: remove }, `Delete this ${bought ? "purchase" : "sale"}`)]);
 }
 
 /** Something you follow but don't own. */
@@ -556,9 +658,8 @@ export function saleSheet(id) {
       [h.kind === "share" ? "Shares sold" : "Units sold", shown(formatUnits(sale.units))],
       ["Change", now().hidden || !sale.cost ? shown("–") : formatPercent(gain / sale.cost), now().hidden ? "" : tone(gain)],
     ),
-    el("button", { class: "secondary wide", type: "button",
-      onclick: () => finish((s) => p.removeTrade(s, id), "Sale undone",
-        (s) => p.putTrade(s, h.id, trade), h.kind) }, "Undo this sale"),
+    editRow(() => tradeSheet(h.id, id),
+      () => finish((s) => p.removeTrade(s, id), "Sale undone", (s) => p.putTrade(s, h.id, trade), h.kind), "Undo this sale"),
   ]);
 }
 
@@ -580,8 +681,8 @@ export function savingSheet(id) {
     }, actionRow(balance, "Update"), balance.file),
     native ? el("button", { class: "secondary wide apart", type: "button", onclick: () => topUpSheet(id) },
       a.topUp ? `Next top-up ${formatDay(topUpDays(a.topUp, 1)[0])}` : "Remind me to top up") : null,
-    el("button", { class: `secondary wide ${native ? "below" : "apart"}`, type: "button",
-      onclick: () => finish((s) => p.remove(s, "savings", id), `${a.account} removed`, (s) => p.restore(s, "savings", a)) }, "Remove account"),
+    editRow(() => showSheet("Edit account", null, [savingForm(a)]),
+      () => finish((s) => p.remove(s, "savings", id), `${a.account} deleted`, (s) => p.restore(s, "savings", a))),
   ].filter(Boolean));
 }
 
@@ -638,9 +739,8 @@ export function depositSheet(id) {
       ["At maturity", shown(formatMoney(p.depositAtMaturity(d)))],
       [matured ? "Matured" : "Matures", formatDay(d.end)],
     ),
-    el("button", { class: "secondary wide", type: "button",
-      onclick: () => finish((s) => p.remove(s, "deposits", d.id), `${d.bank} removed`, (s) => p.restore(s, "deposits", d)) },
-      matured ? "Money withdrawn, remove it" : "Remove deposit"),
+    editRow(() => showSheet("Edit term deposit", null, [depositForm(d)]),
+      () => finish((s) => p.remove(s, "deposits", d.id), `${d.bank} deleted`, (s) => p.restore(s, "deposits", d)), matured ? "Withdrawn, remove" : "Delete"),
   ].filter(Boolean));
 }
 

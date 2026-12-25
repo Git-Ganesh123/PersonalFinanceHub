@@ -1,6 +1,8 @@
 // All the arithmetic, with no screen code. Money is kept in whole cents, so
 // the rows on screen always add up to the totals above them.
 
+import { formatDay } from "./format.js";
+
 export const VERSION = 3;
 export const EMPTY = {
   version: VERSION, hidden: false, theme: null, holdings: [], savings: [], deposits: [],
@@ -82,12 +84,15 @@ function replay(list) {
   const sales = [];
   let units = 0;
   let cost = 0;
+  let short = false; // whether a sale was of more than there was
   for (const trade of trades) {
     if (trade.split) {
       units = tidyUnits(units * trade.split);
       continue;
     }
-    const next = Math.max(tidyUnits(units + trade.units), 0);
+    const after = tidyUnits(units + trade.units);
+    const next = Math.max(after, 0);
+    short ||= after < 0;
     if (trade.units > 0) {
       cost += trade.cost;
     } else {
@@ -97,7 +102,7 @@ function replay(list) {
     }
     units = next;
   }
-  return { trades, units, cost, sales };
+  return { trades, units, cost, sales, short };
 }
 
 function tally(h) {
@@ -158,6 +163,24 @@ export function removeTrade(state, tradeId) {
     .map((h) => (h.trades.some((t) => t.id === tradeId) ? tally({ ...h, trades: h.trades.filter((t) => t.id !== tradeId) }) : h))
     .filter((h) => h.trades.some((t) => !t.split));
   return { ...state, holdings };
+}
+
+/** Corrects one buy or sale. `change` holds what's different: units, cost, got or date. */
+export const changeTrade = (state, id, tradeId, change) => changeHolding(state, id, (h) => {
+  const old = h.trades.find((t) => t.id === tradeId);
+  // With no ticker, what you paid also stood for the price now, unless you've changed that since.
+  const mirrored = !h.symbol && change.cost && purchaseCost(old.units, h.price) === old.cost;
+  const price = mirrored ? change.cost / (change.units ?? old.units) / 100 : h.price;
+  return tally({ ...h, price, trades: h.trades.map((t) => (t.id === tradeId ? { ...t, ...change } : t)) });
+});
+
+/** Why a buy or sale can't be corrected like this, or removed when `change` is null. Null when it can. */
+export function tradeProblem(h, tradeId, change) {
+  const { trades, short } = replay(h.trades.flatMap((t) => (t.id !== tradeId ? [t] : change ? [{ ...t, ...change }] : [])));
+  if (short) return change ? "That would mean you sold more than you had." : "You sold some of these later. Delete that sale first.";
+  const since = boughtOn({ trades });
+  const early = since && trades.find((t) => t.units < 0 && t.date && t.date < since);
+  return early ? `You can’t sell before you buy, and there’s a sale on ${formatDay(early.date)}.` : null;
 }
 
 /** The earliest day you said you bought it, or null. */
@@ -237,8 +260,6 @@ export function dueDividends(state, events, today = toDay()) {
 export const setDividends = (state, id, days) =>
   changeHolding(state, id, (h) => ({ ...h, askAgain: null, dividends: { ...h.dividends, ...days } }));
 export const askDividendsLater = (state, id, day) => changeHolding(state, id, (h) => ({ ...h, askAgain: day }));
-/** Puts one holding back as it was, to undo an answer. */
-export const restoreHolding = (state, before) => changeHolding(state, before.id, () => before);
 
 /** Dividends from what you no longer hold, which profit and loss counts because no holding shows them. */
 export const pastDividends = (state) => sum(state.holdings.filter((h) => !h.units), dividendsOf);
@@ -317,6 +338,16 @@ export function openDeposit(state, { bank, amount, rate, months, start, id = new
   return { ...state, deposits: [...state.deposits, deposit] };
 }
 
+/** Corrects a deposit, given the same things as opening one. */
+export const changeDeposit = (state, id, deposit) =>
+  restore(state, "deposits", openDeposit(EMPTY, { ...deposit, id }).deposits[0]);
+
+/** Terms are whole months, but only their last day is kept. */
+export function monthsOf(d) {
+  const [[y1, m1], [y2, m2]] = [d.start, d.end].map((day) => day.split("-").map(Number));
+  return (y2 - y1) * 12 + m2 - m1;
+}
+
 export const isMatured = (d, today = toDay()) => d.end <= today;
 
 /** Simple interest over the actual days, on a 365-day year, paid at maturity. */
@@ -343,6 +374,12 @@ export function openSaving(state, { bank, account, amount, rate = null, day = to
   return { ...state, savings: [...state.savings, saving] };
 }
 
+/** Corrects an account. The day of its balance changes only when the balance does. */
+export function changeSaving(state, id, { bank, account, amount, rate, day = toDay() }) {
+  return { ...state, savings: state.savings.map((s) => (s.id !== id ? s
+    : { ...s, bank: bank.trim(), account: account.trim(), rate, amount: cents(amount), day: cents(amount) === s.amount ? s.day : day })) };
+}
+
 /** `amount` is in dollars and `day` is when the balance was right. */
 export function setBalance(state, id, amount, day = toDay()) {
   return { ...state, savings: state.savings.map((s) => (s.id === id ? { ...s, amount: cents(amount), day } : s)) };
@@ -352,10 +389,13 @@ export function setBalance(state, id, amount, day = toDay()) {
 export const setTopUp = (state, id, topUp) =>
   ({ ...state, savings: state.savings.map((s) => (s.id === id ? { ...s, topUp } : s)) });
 
-/* Deposits and savings accounts leave and come back the same way. `list` is "deposits" or "savings". */
+/* Everything you add leaves and comes back the same way. `list` is "holdings", "savings", "deposits" or "watch". */
 
 export const remove = (state, list, id) => ({ ...state, [list]: state[list].filter((item) => item.id !== id) });
-export const restore = (state, list, item) => ({ ...state, [list]: [...remove(state, list, item.id)[list], item] });
+/** Puts an item back as it was: in its place if it's still there, or else at the end. */
+export const restore = (state, list, item) => ({
+  ...state, [list]: state[list].some(({ id }) => id === item.id) ? state[list].map((i) => (i.id === item.id ? item : i)) : [...state[list], item],
+});
 
 /* Totals */
 

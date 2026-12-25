@@ -190,3 +190,59 @@ test("a sale saved without its price is left out of profit and loss", () => {
   assert.equal(p.itemsOf(old, "share")[0].units, 6);
   assert.deepEqual(p.salesOf(p.upgrade(old)), []);
 });
+
+test("a buy or sale can be corrected, and its sales follow", () => {
+  let s = start();
+  const { id, trades: [bought] } = s.holdings[0];
+  s = p.sell(s, id, { units: 4, price: 30, tradeId: "sale" });
+  s = p.changeTrade(s, id, bought.id, { units: 20, cost: 40_000 });
+  assert.equal(s.holdings[0].units, 16);
+  assert.equal(s.holdings[0].cost, 32_000);
+  assert.equal(p.salesOf(s)[0].gain, 4_000);
+  s = p.changeTrade(s, id, "sale", { got: 9_000 });
+  assert.equal(p.salesOf(s)[0].gain, 1_000);
+});
+
+test("correcting what you paid moves the price you keep yourself, until you've changed it", () => {
+  const s = start();
+  const { id, trades: [bought] } = s.holdings[0];
+  assert.equal(p.changeTrade(s, id, bought.id, { cost: 20_000 }).holdings[0].price, 20);
+  assert.equal(p.changeTrade(p.setPrice(s, id, 31), id, bought.id, { cost: 20_000 }).holdings[0].price, 31);
+});
+
+test("a correction can't leave you selling what you didn't have", () => {
+  let s = p.buy(p.EMPTY, { id: "buy", kind: "etf", name: "Fund", units: 10, paid: 5, date: "2026-03-01" });
+  const { id } = s.holdings[0];
+  s = p.sell(s, id, { units: 6, price: 6, date: "2026-05-01", tradeId: "sale" });
+  const [h] = s.holdings;
+  assert.equal(p.tradeProblem(h, "buy", { units: 6 }), null);
+  assert.match(p.tradeProblem(h, "buy", { units: 5 }), /more than you had/);
+  assert.match(p.tradeProblem(h, "sale", { units: -11 }), /more than you had/);
+  assert.match(p.tradeProblem(h, "buy", null), /Delete that sale first/);
+  assert.match(p.tradeProblem(h, "buy", { date: "2026-06-01" }), /before you buy/);
+  assert.equal(p.tradeProblem(h, "sale", null), null);
+});
+
+test("deleting a holding isn't a sale, and comes back whole and in place", () => {
+  const s = p.buy(start(), { kind: "etf", name: "Sample", units: 3, paid: 10 });
+  const sample = s.holdings[1];
+  const gone = p.remove(s, "holdings", sample.id);
+  assert.equal(p.totals(gone).etf, 0);
+  assert.deepEqual(p.salesOf(gone), []);
+  assert.deepEqual(p.restore(gone, "holdings", sample), s);
+  const [first] = s.holdings;
+  assert.deepEqual(p.restore(p.setPrice(s, first.id, 1), "holdings", first), s);
+});
+
+test("savings and deposits can be corrected", () => {
+  let s = p.openSaving(p.EMPTY, { id: "a", bank: "Example Bank", account: "Savre", amount: 100, rate: 4, day: "2026-01-01" });
+  s = p.changeSaving(s, "a", { bank: "Example Bank", account: "Saver", amount: 100, rate: 5 });
+  assert.deepEqual(s.savings[0], { id: "a", bank: "Example Bank", account: "Saver", rate: 5, amount: 10_000, day: "2026-01-01" });
+  assert.equal(p.changeSaving(s, "a", { ...s.savings[0], amount: 90, day: "2026-02-02" }).savings[0].day, "2026-02-02");
+  for (const [start, months] of [["2026-08-31", 6], ["2027-01-31", 1], ["2026-11-20", 12]]) {
+    s = p.openDeposit(p.EMPTY, { id: "d", bank: "Example Bank", amount: 1_000, rate: 4, months, start });
+    assert.equal(p.monthsOf(s.deposits[0]), months);
+  }
+  s = p.changeDeposit(s, "d", { bank: "Other Bank", amount: 2_000, rate: 5, months: 6, start: "2026-11-20" });
+  assert.deepEqual(s.deposits, [{ id: "d", bank: "Other Bank", amount: 200_000, rate: 5, start: "2026-11-20", end: "2027-05-20" }]);
+});

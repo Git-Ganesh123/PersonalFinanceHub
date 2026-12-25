@@ -104,10 +104,11 @@ The Apple secrets for signing and notarising are listed in [`release.yml`](.gith
 - On Windows, the first time you open the installer it may say "Windows protected your PC", because it isn't signed. Press **More info**, then **Run anyway**.
 - The desktop shows softly through the window on a Mac and on Windows 11. On Windows 10 the window is solid.
 - Bank names, account names and bonus rules were collected in December 2026 and will drift. Check the rules with your bank.
-- Dividends come from Yahoo as an amount for each share, so what the app adds is an estimate, before tax and franking credits. It asks 30 days after a share's ex-dividend date and 14 days after an ETF's. You can correct any of them under Dividends.
+- Dividends come from Yahoo as an amount for each share, so what the app adds is an estimate, before tax and franking credits. It asks 30 days after a share's ex-dividend date and 14 days after an ETF's. To correct one, press Edit on the holding, then Dividends.
 - Dividends and splits need live prices, so something you price yourself doesn't have them.
 - The savings comparison uses today's rate for the whole time, before tax, and leaves out anything you've sold part of.
 - Australia's capital gains tax [changes on 1 July 2027](https://www.legislation.gov.au/C2026A00049), when what your shares were worth just before that day starts to matter. Opened after that, the app saves the 30 June 2027 price of each live-priced holding. Check it with a tax agent before you rely on it.
+- Typed something wrong? Open it and press Edit or Delete. That isn't a sale, so profit and loss stays as it was, and Undo brings it back.
 - Buying more of something merges it with what you hold. Selling part of it keeps your average cost.
 - Term deposits use simple interest over the actual days, on a 365-day year, paid at maturity. A deposit counts as the amount you put in until the day it matures. Your bank's figure may differ slightly.
 - The key never leaves your keychain, so copying the file to another computer won't open it there. Use a backup for that. A forgotten backup password can't be reset.
