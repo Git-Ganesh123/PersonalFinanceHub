@@ -110,11 +110,7 @@ button { color: inherit; background: none; border: 0; padding: 0; cursor: pointe
 .hero, .deposits { overflow: clip; }
 /* The banknote pattern, drawn in main.js. The glass panel softens the part behind it. */
 .rosette { position: absolute; width: 50rem; aspect-ratio: 1; left: 50%; top: 50%; translate: -50% -50%; opacity: 0.45; pointer-events: none; mask-image: linear-gradient(90deg, transparent 6%, #000 24%); }
-.rosette svg { display: block; width: 100%; fill: none; stroke: url("#engraving"); stroke-width: 1.5; }
-.rosette stop:nth-child(1) { stop-color: light-dark(#2f62d9, #7fb0ff); }
-.rosette stop:nth-child(2) { stop-color: light-dark(#7a55d1, #b79bff); }
-.rosette stop:nth-child(3) { stop-color: light-dark(#d0478f, #ff9ccb); }
-.rosette stop:nth-child(4) { stop-color: light-dark(#d9691c, #ffb37a); }
+.rosette canvas { display: block; width: 100%; height: 100%; }
 .seal { flex: none; width: 2rem; aspect-ratio: 1; color: light-dark(var(--kind), color-mix(in oklab, var(--kind) 55%, white)); }
 .seal svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 34; }
 .seal[data-kind="share"] { --kind: #3a6fd8; }
