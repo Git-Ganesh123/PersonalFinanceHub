@@ -1,11 +1,17 @@
 // All the arithmetic, with no screen code. Money is kept in whole cents, so
 // the rows on screen always add up to the totals above them.
 
-export const VERSION = 2;
+import { formatDay } from "./format.js";
+
+export const VERSION = 3;
 export const EMPTY = {
   version: VERSION, hidden: false, theme: null, holdings: [], savings: [], deposits: [],
+  watch: [], goal: null, // shares you follow but don't own, and a total to aim for in cents
+  // The total at the end of each day the app was open, as { "YYYY-MM-DD": cents }, and which line the graph shows.
+  past: {}, graph: "shares",
   // `moves` is the percent that counts as a big one, or false. `told` is the day of each ticker's last alert.
-  alerts: { moves: false, deposits: false, savings: false }, told: {},
+  alerts: { moves: false, deposits: false, savings: false, bonus: false }, told: {},
+  backedUp: null, // the day of the last backup file
 };
 
 export const KINDS = [
@@ -59,7 +65,9 @@ export function daysBetween(start, end) {
    price, so theirs is whatever you last typed. */
 
 export const holdingValue = (h) => cents(h.units * h.price * h.fx);
-export const holdingGain = (h) => holdingValue(h) - h.cost;
+/** Dividends you said you got, in cents. They're kept as { the day the share went ex-dividend: cents }, with 0 for a no. */
+export const dividendsOf = (h) => sum(Object.values(h.dividends ?? {}), (n) => n);
+export const holdingGain = (h) => holdingValue(h) - h.cost + dividendsOf(h);
 export const purchaseCost = (units, price, fx = 1) => cents(units * price * fx);
 
 const sameHolding = (h, { kind, name, symbol }) =>
@@ -68,15 +76,23 @@ const sameHolding = (h, { kind, name, symbol }) =>
 /**
  * Works out units, cost and sales from a holding's trades. Trades replay by when
  * they were entered, with the id settling ties, so the result never depends on
- * the order of the list. A sale takes its share of the average cost.
+ * the order of the list. A sale takes its share of the average cost, and a
+ * split multiplies what was entered before it.
  */
 function replay(list) {
   const trades = [...list].sort((a, b) => a.made - b.made || (a.id < b.id ? -1 : 1));
   const sales = [];
   let units = 0;
   let cost = 0;
+  let short = false; // whether a sale was of more than there was
   for (const trade of trades) {
-    const next = Math.max(tidyUnits(units + trade.units), 0);
+    if (trade.split) {
+      units = tidyUnits(units * trade.split);
+      continue;
+    }
+    const after = tidyUnits(units + trade.units);
+    const next = Math.max(after, 0);
+    short ||= after < 0;
     if (trade.units > 0) {
       cost += trade.cost;
     } else {
@@ -86,7 +102,7 @@ function replay(list) {
     }
     units = next;
   }
-  return { trades, units, cost, sales };
+  return { trades, units, cost, sales, short };
 }
 
 function tally(h) {
@@ -145,13 +161,130 @@ export function salesOf(state) {
 export function removeTrade(state, tradeId) {
   const holdings = state.holdings
     .map((h) => (h.trades.some((t) => t.id === tradeId) ? tally({ ...h, trades: h.trades.filter((t) => t.id !== tradeId) }) : h))
-    .filter((h) => h.trades.length);
+    .filter((h) => h.trades.some((t) => !t.split));
   return { ...state, holdings };
+}
+
+/** Corrects one buy or sale. `change` holds what's different: units, cost, got or date. */
+export const changeTrade = (state, id, tradeId, change) => changeHolding(state, id, (h) => {
+  const old = h.trades.find((t) => t.id === tradeId);
+  // With no ticker, what you paid also stood for the price now, unless you've changed that since.
+  const mirrored = !h.symbol && change.cost && purchaseCost(old.units, h.price) === old.cost;
+  const price = mirrored ? change.cost / (change.units ?? old.units) / 100 : h.price;
+  return tally({ ...h, price, trades: h.trades.map((t) => (t.id === tradeId ? { ...t, ...change } : t)) });
+});
+
+/** Why a buy or sale can't be corrected like this, or removed when `change` is null. Null when it can. */
+export function tradeProblem(h, tradeId, change) {
+  const { trades, short } = replay(h.trades.flatMap((t) => (t.id !== tradeId ? [t] : change ? [{ ...t, ...change }] : [])));
+  if (short) return change ? "That would mean you sold more than you had." : "You sold some of these later. Delete that sale first.";
+  const since = boughtOn({ trades });
+  const early = since && trades.find((t) => t.units < 0 && t.date && t.date < since);
+  return early ? `You can’t sell before you buy, and there’s a sale on ${formatDay(early.date)}.` : null;
 }
 
 /** The earliest day you said you bought it, or null. */
 export const boughtOn = (h) =>
   h.trades.filter((t) => t.units > 0 && t.date).map((t) => t.date).sort()[0] ?? null;
+
+/* Splits and dividends
+
+   `events` maps each ticker to { dividends: [{ day, amount }], splits: [{ day,
+   at, into, from }] }, where every `from` shares became `into`. Past prices and
+   dividends already count in today's shares, so trades have to as well. */
+
+const FIRST = Date.UTC(2026, 11, 23); // the app's first day, for trades saved before the time was
+const madeAt = (trade) => Math.max(trade.made, FIRST);
+const dayOf = (trade) => trade.date ?? toDay(new Date(madeAt(trade)));
+
+/** How many of today's shares one from a moment has become. */
+const splitSince = (h, time) => h.trades.reduce((ratio, t) => (t.split && t.made > time ? ratio * t.split : ratio), 1);
+
+/** The buys and sales, counted in today's shares. */
+export const evened = (h) =>
+  h.trades.filter((t) => !t.split).map((t) => ({ ...t, units: tidyUnits(t.units * splitSince(h, t.made)) }));
+
+/** What you held as a day began, counted in today's shares. */
+export const unitsBefore = (h, day) => tidyUnits(sum(evened(h).filter((t) => dayOf(t) < day), (t) => t.units));
+
+/** Adds each split the prices already show. What was typed in after a split already counts it. */
+export function applySplits(state, events) {
+  return { ...state, holdings: state.holdings.map((h) => {
+    const fresh = (events.get(h.symbol)?.splits ?? []).filter(({ day, at }) =>
+      at <= (h.at ?? 0) && !h.trades.some((t) => t.split && t.date === day) && !h.notSplit?.includes(day)
+      && h.trades.some((t) => !t.split && madeAt(t) < at * 1000));
+    if (!fresh.length) return h;
+    const splits = fresh.map(({ day, at, into, from }) => ({ id: `${h.id}:split:${day}`, made: at * 1000, date: day, units: 0, split: into / from, into, from, seen: !h.units }));
+    return tally({ ...h, trades: [...h.trades, ...splits] });
+  }) };
+}
+
+/** The first split you haven't been told about, as { holding, trade }, or null. */
+export function newSplit(state) {
+  for (const holding of state.holdings) {
+    const trade = holding.trades.find((t) => t.split && !t.seen);
+    if (trade) return { holding, trade };
+  }
+  return null;
+}
+
+/** Your answer to a split: right keeps it, and wrong takes it back out for good. */
+export const answerSplit = (state, id, day, right) => changeHolding(state, id, (h) => (right
+  ? { ...h, trades: h.trades.map((t) => (t.split && t.date === day ? { ...t, seen: true } : t)) }
+  : tally({ ...h, trades: h.trades.filter((t) => !t.split || t.date !== day), notSplit: [...(h.notSplit ?? []), day] })));
+
+/** On the day of a split, yesterday's price can still be from before it, which would look like a crash. */
+export function evenQuote(quote, splits = []) {
+  const today = splits.find(({ at }) => at <= quote.at && quote.at - at < 86_400);
+  if (!today || !quote.previous) return quote;
+  const ratio = today.into / today.from;
+  const off = (previous) => Math.abs(Math.log(previous / quote.price));
+  return off(quote.previous / ratio) < off(quote.previous) ? { ...quote, previous: quote.previous / ratio } : quote;
+}
+
+/** Dividends arrive some weeks after the day that decides who gets them. */
+const WAIT = { share: 30, etf: 14 };
+
+/** Holdings with dividends that should have arrived by now, as { holding, list: [[day, cents]], total }. */
+export function dueDividends(state, events, today = toDay()) {
+  return state.holdings.flatMap((holding) => {
+    if (holding.askAgain > today) return [];
+    const list = (events.get(holding.symbol)?.dividends ?? [])
+      .filter(({ day }) => !(day in (holding.dividends ?? {})) && addDays(day, WAIT[holding.kind]) <= today)
+      .map(({ day, amount }) => [day, cents(Math.max(unitsBefore(holding, day), 0) * amount * holding.fx)])
+      .filter(([, amount]) => amount > 0);
+    return list.length ? [{ holding, list, total: sum(list, ([, amount]) => amount) }] : [];
+  });
+}
+
+export const setDividends = (state, id, days) =>
+  changeHolding(state, id, (h) => ({ ...h, askAgain: null, dividends: { ...h.dividends, ...days } }));
+export const askDividendsLater = (state, id, day) => changeHolding(state, id, (h) => ({ ...h, askAgain: day }));
+
+/** Dividends from what you no longer hold, which profit and loss counts because no holding shows them. */
+export const pastDividends = (state) => sum(state.holdings.filter((h) => !h.units), dividendsOf);
+
+/* The same money in savings */
+
+/** What your best paying savings account would have made, or null when there's no fair comparison. */
+export function inSavings(state, h, today = toDay()) {
+  const account = state.savings.filter((a) => a.rate).sort((a, b) => b.rate - a.rate)[0];
+  const buys = h.trades.filter((t) => !t.split);
+  if (!account || buys.some((t) => t.units < 0) || buys.every((t) => daysBetween(dayOf(t), today) < 30)) return null;
+  const grown = (t) => t.cost * ((1 + account.rate / 1200) ** (daysBetween(dayOf(t), today) / 30.4375) - 1);
+  return { account, interest: Math.round(sum(buys, grown)) };
+}
+
+/* Australia's capital gains tax changes on 1 July 2027. Shares held then are
+   treated as sold and bought back at what they were worth just before. */
+
+export const TAX_DAY = "2027-06-30";
+/** Holdings whose price that day still needs saving. A day's grace lets overseas markets close. */
+export const needTaxPrice = (state, today = toDay()) =>
+  (today < addDays(TAX_DAY, 2) ? [] : state.holdings.filter((h) => h.symbol && !h.taxPrice && unitsBefore(h, addDays(TAX_DAY, 1)) > 0));
+export const setTaxPrice = (state, id, { price, fx }) => changeHolding(state, id, (h) => ({ ...h, taxPrice: { value: price * fx, made: Date.now() } }));
+/** In your currency, for one of today's shares. */
+export const taxPriceOf = (h) => (h.taxPrice ? h.taxPrice.value / splitSince(h, h.taxPrice.made) : null);
 
 /** Brings a saved file up to the current shape. Throws for one from a newer app. */
 export function upgrade(saved) {
@@ -163,8 +296,12 @@ export function upgrade(saved) {
 
 /** Applies fresh prices: a Map from symbol to { price, previous, at, fx }. */
 export function applyQuotes(state, quotes) {
-  const holdings = state.holdings.map((h) => (quotes.has(h.symbol) ? { ...h, ...quotes.get(h.symbol) } : h));
-  return { ...state, holdings };
+  const fresh = (item) => {
+    if (!quotes.has(item.symbol)) return item;
+    const { points, ...quote } = quotes.get(item.symbol); // today's points are for the small graphs, not the file
+    return { ...item, ...quote };
+  };
+  return { ...state, holdings: state.holdings.map(fresh), watch: state.watch.map(fresh) };
 }
 
 /** What live-priced holdings gained or lost today, or null if none has traded today. */
@@ -172,6 +309,17 @@ export function changeToday(state, today = toDay()) {
   const traded = state.holdings.filter((h) => h.previous && h.at && toDay(new Date(h.at * 1000)) === today);
   if (!traded.length) return null;
   return sum(traded, (h) => holdingValue(h) - cents(h.units * h.previous * h.fx));
+}
+
+const tradedToday = (item, today) => item.previous && item.at && toDay(new Date(item.at * 1000)) === today;
+
+/** What moved most today by percent, among what you own and what you watch. */
+export function movers(state, count = 3, today = toDay()) {
+  const owned = new Set(state.holdings.filter((h) => h.units).map((h) => h.symbol));
+  return [...state.holdings.filter((h) => h.units), ...state.watch.filter((w) => !owned.has(w.symbol))]
+    .filter((item) => tradedToday(item, today) && item.price !== item.previous)
+    .map((item) => ({ item, ratio: item.price / item.previous - 1, change: item.units ? holdingValue(item) - cents(item.units * item.previous * item.fx) : null }))
+    .sort((a, b) => Math.abs(b.ratio) - Math.abs(a.ratio)).slice(0, count);
 }
 
 export const setPrice = (state, id, price) => changeHolding(state, id, (h) => ({ ...h, price }));
@@ -188,6 +336,16 @@ export function openDeposit(state, { bank, amount, rate, months, start, id = new
     end: addMonths(start, months),
   };
   return { ...state, deposits: [...state.deposits, deposit] };
+}
+
+/** Corrects a deposit, given the same things as opening one. */
+export const changeDeposit = (state, id, deposit) =>
+  restore(state, "deposits", openDeposit(EMPTY, { ...deposit, id }).deposits[0]);
+
+/** Terms are whole months, but only their last day is kept. */
+export function monthsOf(d) {
+  const [[y1, m1], [y2, m2]] = [d.start, d.end].map((day) => day.split("-").map(Number));
+  return (y2 - y1) * 12 + m2 - m1;
 }
 
 export const isMatured = (d, today = toDay()) => d.end <= today;
@@ -216,6 +374,12 @@ export function openSaving(state, { bank, account, amount, rate = null, day = to
   return { ...state, savings: [...state.savings, saving] };
 }
 
+/** Corrects an account. The day of its balance changes only when the balance does. */
+export function changeSaving(state, id, { bank, account, amount, rate, day = toDay() }) {
+  return { ...state, savings: state.savings.map((s) => (s.id !== id ? s
+    : { ...s, bank: bank.trim(), account: account.trim(), rate, amount: cents(amount), day: cents(amount) === s.amount ? s.day : day })) };
+}
+
 /** `amount` is in dollars and `day` is when the balance was right. */
 export function setBalance(state, id, amount, day = toDay()) {
   return { ...state, savings: state.savings.map((s) => (s.id === id ? { ...s, amount: cents(amount), day } : s)) };
@@ -225,12 +389,22 @@ export function setBalance(state, id, amount, day = toDay()) {
 export const setTopUp = (state, id, topUp) =>
   ({ ...state, savings: state.savings.map((s) => (s.id === id ? { ...s, topUp } : s)) });
 
-/* Deposits and savings accounts leave and come back the same way. `list` is "deposits" or "savings". */
+/* Everything you add leaves and comes back the same way. `list` is "holdings", "savings", "deposits" or "watch". */
 
 export const remove = (state, list, id) => ({ ...state, [list]: state[list].filter((item) => item.id !== id) });
-export const restore = (state, list, item) => ({ ...state, [list]: [...remove(state, list, item.id)[list], item] });
+/** Puts an item back as it was: in its place if it's still there, or else at the end. */
+export const restore = (state, list, item) => ({
+  ...state, [list]: state[list].some(({ id }) => id === item.id) ? state[list].map((i) => (i.id === item.id ? item : i)) : [...state[list], item],
+});
 
 /* Totals */
+
+/** Keeps today's total, replacing the one from earlier today. Nothing is kept until there's something to count. */
+export function keepTotal(state, today = toDay()) {
+  const { all } = totals(state, today);
+  if (state.past[today] === all || (!all && !Object.keys(state.past).length)) return state;
+  return { ...state, past: { ...state.past, [today]: all } };
+}
 
 export function itemsOf(state, kind) {
   if (kind === "deposit") return state.deposits;

@@ -42,7 +42,7 @@ const STEPS = [
   },
   {
     title: "Look back in time",
-    text: `${PRESS} a holding for its graph. Choose a day, a year or, with Custom, any length you like.`,
+    text: `Your shares and ETFs have a graph under your total. ${PRESS} any one of them for its own. Choose a day, a year or, with Custom, any length you like.`,
     draw(art) {
       const path = el("path", { d: "M0 70 C20 66 30 40 50 46 S80 74 100 58 S130 22 152 34 S190 46 206 24 S230 14 240 8", pathLength: 1 });
       art.append(el("svg", { class: "mini-graph", viewBox: "0 0 240 80", "aria-hidden": "true" }, path));
@@ -61,7 +61,7 @@ const STEPS = [
   },
   {
     title: "Keep it up to date",
-    text: `Prices update themselves. For savings, type the new balance or choose a transaction file from your bank, which never leaves this ${DEVICE}. Reminders are in Settings.`,
+    text: `Prices update themselves. For savings, type the new balance or choose a transaction file from your bank, which never leaves this ${DEVICE}. Reminders and backups are in Settings.`,
     draw(art) {
       const cells = [line("Balance", "$1,150"), line("Balance", "$1,250", "up")];
       art.append(...cells);

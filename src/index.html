@@ -21,6 +21,11 @@
         <h1>Portfolio</h1>
         <p class="total-number" id="total-number"></p>
         <p class="today" id="today"></p>
+        <section class="over-time" id="over-time" aria-label="Shares and ETFs over time" hidden>
+          <p class="note reading"><span class="which"><span class="choice" id="over-time-which" hidden></span> <span id="over-time-name"></span></span><span class="number" id="over-time-value"></span></p>
+          <div class="plot" id="over-time-plot"></div>
+          <div class="ranges" id="over-time-ranges"></div>
+        </section>
         <div class="mix" id="mix"></div>
       </div>
       <div class="cells" id="cells"></div>
@@ -31,6 +36,7 @@
       <p id="problem-text"></p>
       <p>The saved file hasn’t been changed.</p>
       <button class="primary" id="retry" type="button">Try again</button>
+      <button class="secondary" id="use-backup" type="button">Open a backup</button>
     </main>
 
     <footer class="dock" id="dock" hidden>

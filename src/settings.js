@@ -6,10 +6,14 @@ import { $, el, icons } from "./dom.js";
 import { now, commit } from "./app.js";
 import { showSheet, sheetError } from "./sheets.js";
 import { guide } from "./guide.js";
+import { backupSheet, openBackup } from "./backup.js";
+import { formatDay } from "./format.js";
 
-const DENIED = `Notifications are off for Finance Hub. Turn them on in ${store.onPhone ? "Settings" : "System Settings"}, under Notifications, then try again.`;
+const DENIED = "Notifications are off for Finance Hub. Turn them on in "
+  + (store.onWindows ? "Windows Settings, under System, then Notifications"
+    : `${store.onPhone ? "Settings" : "System Settings"}, under Notifications`) + ", then try again.";
 
-/** Asks the first time. Resolves to whether notifications can be shown. */
+/** A Mac or iPhone asks the first time. Resolves to whether notifications can be shown. */
 export async function allowed() {
   try {
     if (await store.allowNotifications()) {
@@ -55,15 +59,24 @@ export function settingsSheet() {
   showSheet("Settings", null, [
     store.canRemind ? el("section", { class: "toggles" },
       el("h3", {}, "Notifications"),
-      // A phone pauses apps you aren't using, so only a Mac can keep watching prices.
-      store.onMac ? toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
+      // A phone pauses apps you aren't using, so only a computer can keep watching prices.
+      store.native ? toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
         el("span", { class: "choice small" }, size, icons.chevron())) : null,
       toggle("Term deposits ending", "A week before, and on the day.", "deposits"),
       toggle("Savings top-ups", "On the days you set for each account.", "savings"),
-      store.onMac ? el("p", { class: "note" }, "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.") : null) : null,
+      toggle("Savings bonus rates", "Five days before the month ends, if you haven’t earned it.", "bonus"),
+      store.native ? el("p", { class: "note" }, store.onWindows
+        ? "To watch prices, Finance Hub keeps running by the clock when you close its window. Quit it there and those alerts stop. The other reminders arrive at 9 am if the computer is on."
+        : "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.") : null) : null,
+    store.canSave ? el("section", { class: "backup" },
+      el("h3", {}, "Backup"),
+      el("p", { class: "note" }, now().backedUp ? `Last backed up ${formatDay(now().backedUp)}.` : store.onPhone ? "Bring your numbers over from a backup made on your computer." : "If this computer is lost, a backup is the only way to get your numbers back."),
+      el("div", { class: "pair" },
+        store.onPhone ? null : el("button", { class: "secondary", type: "button", onclick: backupSheet }, "Back up"),
+        el("button", { class: "secondary", type: "button", onclick: () => openBackup() }, "Open a backup"))) : null,
     el("div", { class: "rows" },
       el("button", { class: "secondary", type: "button", onclick: () => guide() }, "How to use Finance Hub"),
-      store.onMac ? check : null),
+      store.native ? check : null),
     status,
   ].filter(Boolean));
 }
@@ -88,14 +101,17 @@ export function updateSheet() {
     button.textContent = "Updating…";
     try {
       await store.installUpdate(); // restarts the app, so there's nothing to do after it
-    } catch {
+    } catch (error) {
       button.disabled = false;
       button.textContent = "Try again";
-      sheetError("The update didn’t install. Finance Hub is still as it was.");
+      sheetError(error === "move first"
+        ? "Finance Hub is open from its download. Quit it, drag it to your Applications folder, open it from there and update again."
+        : "The update didn’t install. Finance Hub is still as it was.");
     }
   } }, "Update and restart");
   showSheet("An update is ready", `Version ${newer}`, [
-    el("p", { class: "said" }, "Your numbers stay on this computer and will be here when it opens again. Your Mac may ask for your password so the new version can read them."),
+    el("p", { class: "said" }, "Your numbers stay on this computer and will be here when it opens again."
+      + (store.onMac ? " Your Mac may ask for your password so the new version can read them." : "")),
     button,
   ]);
 }

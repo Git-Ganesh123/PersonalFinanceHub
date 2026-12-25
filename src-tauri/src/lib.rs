@@ -2,6 +2,8 @@
 
 mod market;
 mod notify;
+#[cfg(windows)]
+mod pc;
 #[cfg(desktop)]
 mod update;
 mod vault;
@@ -15,6 +17,8 @@ use tauri::RunEvent;
 #[cfg(desktop)]
 use tauri::WindowEvent;
 use tauri::{AppHandle, Manager, State};
+#[cfg(desktop)]
+use tauri_plugin_dialog::DialogExt;
 
 /// Serialises access to the file, so two quick saves can't interleave.
 struct Lock(Mutex<()>);
@@ -54,11 +58,39 @@ fn close(symbol: String, until: i64) -> Result<market::Close, String> {
 }
 
 #[tauri::command(async)]
+fn events(symbol: String) -> Result<market::Events, String> {
+    market::events(&symbol)
+}
+
+/// Asks where to put a backup and writes it there. False when that was cancelled.
+#[cfg(desktop)]
+#[tauri::command(async)]
+fn backup_save(window: tauri::WebviewWindow, data: String, password: String, name: String) -> Result<bool, String> {
+    let sealed = vault::seal_backup(&password, &data)?;
+    let Some(chosen) = window.dialog().file().set_parent(&window).set_file_name(name).blocking_save_file() else { return Ok(false) };
+    let path = chosen.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(path, sealed).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+fn backup_open(file: Vec<u8>, password: String) -> Result<String, String> {
+    vault::open_backup(&password, &file)
+}
+
+/// Makes room for a backup when the saved file can't be opened.
+#[tauri::command(async)]
+fn set_aside(app: AppHandle, lock: State<Lock>) -> Result<(), String> {
+    let _guard = lock.0.lock().map_err(|e| e.to_string())?;
+    vault::set_aside(&data_dir(&app)?)
+}
+
+#[tauri::command(async)]
 fn search(query: String) -> Result<Vec<market::Match>, String> {
     market::search(&query)
 }
 
-/// Asks the device to allow notifications. Resolves to whether they are.
+/// Asks to show notifications. Resolves to whether they are.
 #[tauri::command(async)]
 fn notify_allow() -> Result<bool, String> {
     notify::allow()
@@ -81,8 +113,23 @@ fn notify_answers() -> Vec<notify::Answer> {
 }
 
 #[tauri::command]
-fn stay_open(state: State<StayOpen>, on: bool) {
+fn stay_open(app: AppHandle, state: State<StayOpen>, on: bool) {
     state.0.store(on, Ordering::Relaxed);
+    #[cfg(windows)]
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_visible(on);
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Whether the desktop shows softly through the window.
+#[tauri::command]
+fn glass() -> bool {
+    #[cfg(windows)]
+    return pc::glass();
+    #[cfg(not(windows))]
+    cfg!(target_os = "macos")
 }
 
 #[cfg(desktop)]
@@ -113,22 +160,19 @@ fn fill_screen(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(not(windows))]
     notify::start();
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Opening the app again brings back the copy that's already running.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| pc::show(app)));
+    let builder = builder
         .manage(Lock(Mutex::new(())))
         .manage(StayOpen(AtomicBool::new(false)))
         .invoke_handler(tauri::generate_handler![
-            load,
-            save,
-            quote,
-            since,
-            close,
-            search,
-            notify_allow,
-            notify_plan,
-            notify_now,
-            notify_answers,
-            stay_open,
+            load, save, quote, since, close, events, search, backup_open, set_aside, notify_allow, notify_plan, notify_now, notify_answers, stay_open, glass,
+            #[cfg(desktop)]
+            backup_save,
             #[cfg(desktop)]
             update_check,
             #[cfg(desktop)]
@@ -138,30 +182,53 @@ pub fn run() {
             let app = app.handle().clone();
             #[cfg(target_os = "ios")]
             fill_screen(&app);
-            notify::on_answer(move |_forward| {
-                let Some(window) = app.get_webview_window("main") else { return };
+            #[cfg(windows)]
+            {
+                pc::tray(&app)?;
+                if let Some(window) = app.get_webview_window("main") {
+                    pc::dress(&window)?;
+                    // An answer that needs nothing more shouldn't cover what you're doing.
+                    if notify::started_for_answer() {
+                        let _ = window.minimize();
+                    }
+                }
+            }
+            let handle = app.clone();
+            let answered = move |_forward| {
+                let Some(window) = handle.get_webview_window("main") else { return };
                 // A phone brings the app forward by itself.
                 #[cfg(desktop)]
                 if _forward {
+                    #[cfg(windows)]
+                    let _ = window.unminimize();
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
                 let _ = window.eval("window.dispatchEvent(new Event('answer'))");
-            });
+            };
+            #[cfg(windows)]
+            if let Err(error) = notify::start(&data_dir(&app)?, answered) {
+                eprintln!("Notifications can't be answered: {error}");
+            }
+            #[cfg(not(windows))]
+            notify::on_answer(answered);
             Ok(())
         });
 
     // A phone gets its updates from TestFlight or the App Store, and has no window to close.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build()).on_window_event(|window, event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
-            // The Dock icon brings it back, which only a Mac has.
-            if cfg!(target_os = "macos") && window.state::<StayOpen>().0.load(Ordering::Relaxed) {
-                api.prevent_close();
-                let _ = window.hide();
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                // The Dock icon brings it back on a Mac, and the icon by the clock on Windows.
+                if cfg!(any(target_os = "macos", windows)) && window.state::<StayOpen>().0.load(Ordering::Relaxed) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
-        }
-    });
+        });
 
     builder
         .build(tauri::generate_context!())

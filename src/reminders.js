@@ -2,12 +2,13 @@
 // in a notification says how much you hold.
 
 import { addDays, addMonths, daysBetween, toDay } from "./portfolio.js";
-import { formatMoney } from "./format.js";
+import { formatMoney, formatDay } from "./format.js";
+import { ruleFor } from "./rules.js";
 
 export const EVERY = { week: "Every week", fortnight: "Every 2 weeks", month: "Every month" };
 const HOUR = 9; // in the morning
 const AHEAD = 8; // how many top-ups to line up for each account
-const MOST = 60; // macOS keeps only 64
+const MOST = 60; // a Mac keeps only 64
 
 const step = (start, every, n) => (every === "month" ? addMonths(start, n) : addDays(start, n * (every === "week" ? 7 : 14)));
 
@@ -45,6 +46,27 @@ export function answerTopUp(state, id, answer, today = toDay()) {
   return { ...state, savings: state.savings.map(change) };
 }
 
+/* Bonus rates. Most accounts pay theirs only when you've done something in the month. */
+
+const monthEnd = (day) => addDays(addMonths(`${day.slice(0, 7)}-01`, 1), -1);
+export const bonusDone = (a, today = toDay()) => a.bonus?.month === today.slice(0, 7);
+
+/** The last day to earn this month's bonus, once it's within a week and you haven't answered. Otherwise null. */
+export function dueBonus(a, today = toDay()) {
+  if (!ruleFor(a)?.steps || bonusDone(a, today) || a.bonus?.again > today) return null;
+  const end = monthEnd(today);
+  return daysBetween(today, end) < 7 ? end : null;
+}
+
+/** Yes and skip settle the month. No asks again tomorrow. */
+export function answerBonus(state, id, answer, today = toDay()) {
+  const bonus = answer === "no" ? { again: addDays(today, 1) } : { month: today.slice(0, 7), got: answer === "yes" };
+  return { ...state, savings: state.savings.map((a) => (a.id === id ? { ...a, bonus } : a)) };
+}
+
+/** A month's interest in cents, which is the most that missing the bonus could cost. */
+export const monthInterest = (a) => (a.rate ? Math.round((a.amount * a.rate) / 1200) : 0);
+
 /** Every reminder still to come, soonest first. */
 export function plan(state, now = new Date()) {
   const today = toDay(now);
@@ -66,6 +88,15 @@ export function plan(state, now = new Date()) {
       const days = topUpDays(a.topUp, AHEAD, today).filter((day) => day > (answered ?? ""));
       const kind = amount ? "topup" : "topup-open";
       for (const day of new Set(again >= today ? [again, ...days] : days)) add(kind, a.id, day, `${a.bank} savings`, topUpQuestion(a.account, amount));
+    }
+  }
+  if (state.alerts.bonus) {
+    for (const a of state.savings.filter((s) => ruleFor(s)?.steps)) {
+      for (let n = 0; n < 3; n++) {
+        const end = monthEnd(addMonths(`${today.slice(0, 7)}-01`, n));
+        if (bonusDone(a, end)) continue;
+        add("bonus", a.id, addDays(end, -5), `${a.account}: earn the bonus by ${formatDay(end)}`, `If you haven’t yet: ${ruleFor(a).text}`);
+      }
     }
   }
   const when = (r) => r.year * 10_000 + r.month * 100 + r.day;

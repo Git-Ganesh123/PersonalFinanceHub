@@ -21,7 +21,83 @@ $(".theme").addEventListener("click", () => {
 systemDark.addEventListener("change", showTheme);
 showTheme();
 
+/* Banknote engraving, the same drawing as src/engraving.js in the app. */
+function ring(radius, swell, petals, turns, ripple = 0, ripples = 0) {
+  const steps = petals * 20;
+  return Array.from({ length: turns }, (_, turn) => {
+    const shift = (2 * Math.PI * turn) / turns;
+    const points = Array.from({ length: steps }, (_, step) => {
+      const angle = (2 * Math.PI * step) / steps;
+      const r = radius + swell * Math.sin(petals * angle + shift) + ripple * Math.sin(ripples * angle - shift);
+      return `${Math.round(500 + r * Math.cos(angle))} ${Math.round(500 + r * Math.sin(angle))}`;
+    });
+    return `<path d="M${points.join("L")}Z"/>`;
+  }).join("");
+}
+const engrave = (node, lines) => { node.innerHTML = `<svg viewBox="0 0 1000 1000">${lines}</svg>`; };
+const PETALS = { share: 6, etf: 9, saving: 5, deposit: 12 };
+for (const node of $$(".seal")) engrave(node, ring(330, 130, PETALS[node.dataset.kind], 4));
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+/* The big engraving behind the example portfolio. It turns very slowly, with a faint
+   ripple. It rests out of view, and stays still for less motion. */
+const rosette = $(".rosette");
+const ink = rosette.appendChild(document.createElement("canvas")).getContext("2d");
+const RINGS = [
+  { radius: 400, swell: 72, petals: 12, turns: 12, ripple: 16, ripples: 36 },
+  { radius: 262, swell: 62, petals: 12, turns: 10, ripple: 0, ripples: 0 },
+  { radius: 140, swell: 46, petals: 8, turns: 8, ripple: 0, ripples: 0 },
+];
+const INKS = { light: ["#2f62d9", "#7a55d1", "#d0478f", "#d9691c"], dark: ["#7fb0ff", "#b79bff", "#ff9ccb", "#ffb37a"] };
+const TAU = 2 * Math.PI;
+function drawRosette(seconds) {
+  const size = ink.canvas.width;
+  ink.setTransform(size / 1000, 0, 0, size / 1000, 0, 0);
+  ink.clearRect(0, 0, 1000, 1000);
+  const colours = ink.createLinearGradient(60, 120, 940, 880);
+  INKS[root.dataset.shown].forEach((colour, i) => colours.addColorStop(i / 3, colour));
+  ink.strokeStyle = colours;
+  ink.lineWidth = 1.5;
+  for (const { radius, swell, petals, turns, ripple, ripples } of RINGS) {
+    const steps = petals * 20;
+    for (let turn = 0; turn < turns; turn++) {
+      const shift = (TAU * turn) / turns;
+      ink.beginPath();
+      for (let step = 0; step < steps; step++) {
+        const angle = (TAU * step) / steps;
+        const r = radius + 4 * Math.sin(3 * angle - seconds * 0.3)
+          + swell * Math.sin(petals * angle + shift) + ripple * Math.sin(ripples * angle - shift);
+        const at = angle + seconds * 0.015; // about seven minutes for a full turn
+        ink.lineTo(500 + r * Math.cos(at), 500 + r * Math.sin(at));
+      }
+      ink.closePath();
+      ink.stroke();
+    }
+  }
+}
+let turning = 0;
+let turned = 0; // seconds of movement so far, so it carries on from where it rested
+let lastFrame = 0;
+function turnRosette(now) {
+  turning = requestAnimationFrame(turnRosette);
+  if (now - lastFrame < 30) return; // about 30 frames a second is plenty at this speed
+  turned += Math.min(now - lastFrame, 100) / 1000;
+  lastFrame = now;
+  drawRosette(turned);
+}
+let rosetteSeen = false;
+function runRosette() {
+  cancelAnimationFrame(turning);
+  if (lessMotion.matches) drawRosette(0);
+  else if (rosetteSeen) turning = requestAnimationFrame(turnRosette);
+}
+new ResizeObserver(() => {
+  ink.canvas.width = ink.canvas.height = Math.round(rosette.offsetWidth * Math.min(devicePixelRatio, 2));
+  drawRosette(turned);
+}).observe(rosette);
+new IntersectionObserver(([entry]) => { rosetteSeen = entry.isIntersecting; runRosette(); }).observe(rosette);
+lessMotion.addEventListener("change", runRosette);
+new MutationObserver(() => { if (lessMotion.matches) drawRosette(0); }).observe(root, { attributeFilter: ["data-shown"] });
 
 /* Magnetic buttons: lean a few pixels toward a nearby mouse, then settle back.
    Only the visible pill moves. The link or button around it stays put, so the click target never does. */

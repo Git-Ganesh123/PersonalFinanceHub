@@ -7,12 +7,17 @@ const invoke = window.__TAURI__?.core.invoke;
 const touch = navigator.maxTouchPoints > 0;
 const mac = navigator.userAgent.includes("Macintosh");
 export const onMac = Boolean(invoke) && mac && !touch;
+export const onWindows = Boolean(invoke) && navigator.userAgent.includes("Windows");
 export const onPhone = Boolean(invoke) && (/iPhone|iPad/.test(navigator.userAgent) || (mac && touch));
+/** False in a plain browser, where nothing is kept. */
+export const canSave = Boolean(invoke);
+/** On a computer, where the app can stay open and update itself. */
+export const native = onMac || onWindows;
 /** Whether the device can show reminders. */
-export const canRemind = onMac || onPhone;
+export const canRemind = native || onPhone;
 export const DEVICE = onPhone ? "device" : "computer";
-/** On a Mac the desktop shows softly through the window. Elsewhere the window is solid. */
-export const seeThrough = onMac;
+/** Resolves to whether the desktop shows softly through the window, as on a Mac and Windows 11. Elsewhere it's solid. */
+export const seeThrough = onWindows ? invoke("glass") : Promise.resolve(onMac);
 
 /** Tells the window itself, so the glass behind the page turns light or dark with it. */
 export function setWindowTheme(theme) {
@@ -27,6 +32,14 @@ export async function load() {
 export async function save(state) {
   if (invoke) await invoke("save", { data: JSON.stringify(state) });
 }
+
+/* Backups. The file is locked with a password on the Rust side, and saved wherever you choose. */
+
+/** Resolves to false when choosing where to save was cancelled. */
+export const saveBackup = (data, password, name) => invoke("backup_save", { data, password, name });
+export const openBackup = (file, password) => invoke("backup_open", { file, password });
+/** Moves a saved file that won't open out of the way. It isn't deleted. */
+export const setAside = () => invoke("set_aside");
 
 /* Notifications and updates */
 
