@@ -546,6 +546,7 @@ input[type="range"]::-webkit-slider-thumb {
   .mix ul { list-style: none; padding: 0; margin-block: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 32px; }
   .adds { grid-column: 1 / -1; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
   .adds .add-cell { padding-inline: 18px; }
+  .adds:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* With only one kind added, the ways to add more have room to be seen. */
   .roomy .add-cell { flex-wrap: wrap; align-content: space-between; min-height: clamp(120px, 20vh, 190px); padding-block: 20px; }
   .roomy .add-cell span { flex: 1 1 0; min-width: 0; }
@@ -573,6 +574,10 @@ input[type="range"]::-webkit-slider-thumb {
   .plot { height: clamp(200px, 34vh, 340px); margin-inline: -28px; }
   .art { height: 230px; padding: 28px; }
   .toast { inset-block-end: 92px; }
+}
+/* In a short window the left side is taller than the space above the menu, so it scrolls with the rest. */
+@media (min-width: 860px) and (max-height: 759px) {
+  .total { position: static; }
 }
 @media (min-width: 1240px) {
   .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
