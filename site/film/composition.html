@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>Finance Hub, a short tour</title>
-<!-- A HyperFrames composition. To render it, put gsap.min.js and instrument-sans.woff2 beside this file and voice.mp3, then run:
+<!-- A HyperFrames composition. To render it, put gsap.min.js and the three fonts from ../fonts beside this file and voice.mp3, then run:
      npx hyperframes render . -o wide.mp4 --crf 22
      For the phone version, tall.mp4, change 1920x1080 to 1080x1350 in the two CSS rules and on #root. -->
 <script src="gsap.min.js"></script>
 <style>
   @font-face { font-family: "Instrument Sans"; src: url("instrument-sans.woff2") format("woff2"); font-weight: 400 700; }
+  @font-face { font-family: "Unbounded"; src: url("unbounded.woff2") format("woff2"); font-weight: 200 900; }
+  @font-face { font-family: "Martian Mono Digits"; src: url("martian-mono-digits.woff2") format("woff2"); font-weight: 400 800; }
   * { box-sizing: border-box; margin: 0; }
   body { width: 1920px; height: 1080px; overflow: hidden; }
   #root { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0d1a33; color: #f3f6fb; font-family: "Instrument Sans", sans-serif; font-variant-numeric: tabular-nums; }
@@ -16,19 +18,24 @@
   #night { background: linear-gradient(#0d1a33, #1b2f57 70%, #3a3a63); }
   #dawn { background: linear-gradient(#213a68, #4c6796 40%, #a77b95 74%, #f0a878); opacity: 0; }
   #sun { position: absolute; left: 50%; top: 50%; width: 760px; height: 760px; margin: -380px 0 0 -40px; border-radius: 50%; background: linear-gradient(#ffc995, #e07b50 55%, transparent 55% 58%, #b5627599 58%); }
+  #rosette { position: absolute; left: 50%; top: 50%; width: 1240px; height: 1240px; margin: -620px 0 0 -620px; fill: none; stroke: url(#engraving); stroke-width: 1.5; opacity: 0.5; }
+  .seal { width: 60px; height: 60px; margin-right: 22px; fill: none; stroke: currentColor; stroke-width: 34; }
+  .row .name { display: flex; align-items: center; font: 700 35px/1.2 "Unbounded", sans-serif; letter-spacing: -0.02em; }
+  .row > span:last-child, .held > span:last-child, .field { font-family: "Martian Mono Digits", "Instrument Sans", sans-serif; letter-spacing: -0.04em; }
   #panel { position: absolute; left: 50%; top: 50%; width: 880px; height: 330px; margin-left: -440px; border-radius: 56px; background: linear-gradient(160deg, #ffffff2e, transparent 36%), #0c162a8c; -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6); box-shadow: 0 50px 110px -40px #0009; }
   #panel::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px; background: linear-gradient(145deg, #ffffffc4, #ffffff24 30% 68%, #ffffff9c); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
   .view { position: absolute; left: 64px; right: 64px; top: 60px; }
   .label { font-size: 36px; line-height: 1.3; font-weight: 500; color: #d3dcea; }
-  .total { font-size: 132px; line-height: 1.12; font-weight: 600; letter-spacing: -0.03em; }
-  .row { display: flex; justify-content: space-between; height: 100px; align-items: center; font-size: 46px; font-weight: 600; }
+  .total { font: 800 100px/148px "Unbounded", sans-serif; letter-spacing: -0.06em; }
+  .row { display: flex; justify-content: space-between; height: 100px; align-items: center; font-size: 40px; font-weight: 600; }
   #rows { position: absolute; left: 0; right: 0; top: 240px; }
   #gain { color: #a3efc8; }
   #kinds { position: absolute; left: 0; top: 214px; display: flex; gap: 34px; font-size: 37px; font-weight: 500; color: #e6ecf6; }
   #held { height: 0; overflow: hidden; }
-  .held { display: flex; justify-content: space-between; height: 72px; align-items: center; font-size: 38px; color: #dde5f1; padding-left: 40px; }
+  .held span:last-child { font-size: 32px; }
+  .held { display: flex; justify-content: space-between; height: 72px; align-items: center; font-size: 36px; color: #dde5f1; padding-left: 82px; }
   #eye { position: absolute; right: 0; top: -4px; width: 56px; height: 56px; fill: none; stroke: #e6ecf6; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  .price { position: relative; font-size: 92px; line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; }
+  .price { position: relative; font: 800 74px/106px "Unbounded", sans-serif; letter-spacing: -0.055em; }
   .price span { display: block; }
   #was { position: absolute; inset: 0; }
   #graph svg { position: absolute; left: -64px; top: 200px; overflow: visible; }
@@ -42,13 +49,13 @@
   #fillbox #fill { top: 0; }
   #knob { position: absolute; left: -30px; top: 274px; width: 60px; height: 60px; border-radius: 50%; background: #fff; box-shadow: 0 6px 18px #0006; }
   .ends { position: absolute; left: 0; right: 0; top: 356px; display: flex; justify-content: space-between; }
-  .field { position: absolute; top: 146px; width: 364px; height: 104px; border-radius: 34px; box-shadow: inset 0 0 0 3px #ffffff8c; padding-left: 36px; line-height: 104px; font-size: 46px; font-weight: 600; }
+  .field { position: absolute; top: 146px; width: 364px; height: 104px; border-radius: 34px; box-shadow: inset 0 0 0 3px #ffffff8c; padding-left: 36px; line-height: 104px; font-size: 42px; font-weight: 600; }
   #names { position: absolute; left: 0; right: 0; top: 262px; height: 300px; overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 18% 76%, transparent); mask: linear-gradient(transparent, #000 18% 76%, transparent); }
   #roll { padding-top: 34px; font-size: 40px; font-weight: 500; }
   #roll div { height: 72px; line-height: 72px; padding-left: 36px; }
   #other { position: absolute; left: 36px; top: 290px; }
   .tag { position: absolute; top: 84px; }
-  #profit { position: absolute; left: 0; top: 328px; font-size: 64px; line-height: 1.15; font-weight: 600; color: #a3efc8; }
+  #profit { position: absolute; left: 0; top: 328px; font: 800 52px/74px "Unbounded", sans-serif; letter-spacing: -0.05em; color: #a3efc8; }
   #sell { position: absolute; left: 524px; top: 296px; width: 228px; height: 104px; border-radius: 34px; background: #ffffff38; display: grid; place-items: center; font-size: 42px; font-weight: 600; }
   .fact { height: 124px; display: flex; flex-direction: column; justify-content: center; font-size: 50px; line-height: 1.2; font-weight: 600; }
   .fact small { font-size: 36px; font-weight: 400; color: #dde5f1; }
@@ -61,6 +68,10 @@
   <div class="sky" id="night"></div>
   <div class="sky" id="dawn"></div>
   <div id="sun"></div>
+  <svg id="rosette" viewBox="0 0 1000 1000">
+    <defs><linearGradient id="engraving" gradientUnits="userSpaceOnUse" x1="60" y1="120" x2="940" y2="880"><stop stop-color="#7fb0ff"/><stop offset=".33" stop-color="#b79bff"/><stop offset=".66" stop-color="#ff9ccb"/><stop offset="1" stop-color="#ffb37a"/></linearGradient></defs>
+    <g id="lines"></g>
+  </svg>
   <div id="panel">
     <div class="view" id="home">
       <div class="label">Portfolio</div>
@@ -68,16 +79,16 @@
       <div class="total" id="total">$51,737.40</div>
       <div id="kinds"><span>Shares</span><span>ETFs</span><span>Savings</span><span>Term deposits</span></div>
       <div id="rows">
-        <div class="row"><span>Shares</span><span id="shares">$16,032.40</span></div>
+        <div class="row"><span class="name"><svg class="seal" data-kind="share" style="color: #a3c0f4" viewBox="0 0 1000 1000"></svg>Shares</span><span id="shares">$16,032.40</span></div>
         <div id="held">
           <div class="held"><span>Bluegum Foods</span><span>$5,052.00</span></div>
           <div class="held"><span>Kite Energy</span><span>$5,778.40</span></div>
           <div class="held"><span>Tidal Rail</span><span>$5,202.00</span></div>
         </div>
-        <div class="row"><span>ETFs</span><span id="etfs">$22,505.00</span></div>
-        <div class="row"><span>Savings</span><span id="savings">$3,200.00</span></div>
-        <div class="row"><span>Term deposits</span><span id="deposits">$10,000.00</span></div>
-        <div class="row" id="result"><span>Profit and loss</span><span id="gain">+$480.00</span></div>
+        <div class="row"><span class="name"><svg class="seal" data-kind="etf" style="color: #eab08a" viewBox="0 0 1000 1000"></svg>ETFs</span><span id="etfs">$22,505.00</span></div>
+        <div class="row"><span class="name"><svg class="seal" data-kind="saving" style="color: #c4b0f0" viewBox="0 0 1000 1000"></svg>Savings</span><span id="savings">$3,200.00</span></div>
+        <div class="row"><span class="name"><svg class="seal" data-kind="deposit" style="color: #8fd0ba" viewBox="0 0 1000 1000"></svg>Term deposits</span><span id="deposits">$10,000.00</span></div>
+        <div class="row" id="result"><span class="name">Profit and loss</span><span id="gain">+$480.00</span></div>
       </div>
     </div>
     <div class="view" id="graph">
@@ -157,6 +168,23 @@
   <audio id="voice" src="voice.mp3" data-start="0.6" data-duration="48.6" data-track-index="1" data-volume="1"></audio>
 </div>
 <script>
+  // Banknote engraving, the same drawing as src/engraving.js in the app.
+  function ring(radius, swell, petals, turns, ripple = 0, ripples = 0) {
+    const steps = petals * 20;
+    return Array.from({ length: turns }, (_, turn) => {
+      const shift = (2 * Math.PI * turn) / turns;
+      const points = Array.from({ length: steps }, (_, step) => {
+        const angle = (2 * Math.PI * step) / steps;
+        const r = radius + swell * Math.sin(petals * angle + shift) + ripple * Math.sin(ripples * angle - shift);
+        return `${Math.round(500 + r * Math.cos(angle))} ${Math.round(500 + r * Math.sin(angle))}`;
+      });
+      return `<path d="M${points.join("L")}Z"/>`;
+    }).join("");
+  }
+  const PETALS = { share: 6, etf: 9, saving: 5, deposit: 12 };
+  document.querySelectorAll(".seal").forEach((seal) => { seal.innerHTML = ring(330, 130, PETALS[seal.dataset.kind], 4); });
+  document.getElementById("lines").innerHTML = ring(400, 72, 12, 12, 16, 36) + ring(262, 62, 12, 10) + ring(140, 46, 8, 8);
+
   // Made-up price paths, the same every time: one seeded walk for each range.
   const N = 90;
   function path(seed, wobble, rise) {
