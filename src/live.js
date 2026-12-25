@@ -33,7 +33,7 @@ export async function latest(symbol, rates = new Map()) {
   const quote = await history(symbol, "day");
   if (!rates.has(quote.currency)) rates.set(quote.currency, rate(quote.currency));
   const fx = await rates.get(quote.currency);
-  return { price: quote.price, previous: quote.previous, at: quote.at, currency: quote.currency, fx };
+  return { price: quote.price, previous: quote.previous, at: quote.at, currency: quote.currency, fx, points: quote.points };
 }
 
 /** What a ticker closed at on a day, or on the last trading day before it, and the exchange rate then. */
@@ -52,6 +52,18 @@ export async function latestAll(symbols) {
   const rates = new Map();
   const results = await Promise.allSettled(symbols.map((symbol) => latest(symbol, rates)));
   return new Map(symbols.flatMap((s, i) => (results[i].status === "fulfilled" ? [[s, results[i].value]] : [])));
+}
+
+/** Price history for every ticker that answers, with what's needed to value it in your currency. */
+export async function historyAll(symbols, range) {
+  const rates = new Map();
+  const load = async (symbol) => {
+    const quote = await history(symbol, range);
+    if (!rates.has(quote.currency)) rates.set(quote.currency, rate(quote.currency));
+    return [symbol, { points: quote.points, price: quote.price, at: quote.at, fx: await rates.get(quote.currency) }];
+  };
+  const results = await Promise.allSettled(symbols.map(load));
+  return new Map(results.filter((r) => r.status === "fulfilled").map((r) => r.value));
 }
 
 /** A sentence for a price that didn't load. */

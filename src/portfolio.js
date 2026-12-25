@@ -4,6 +4,7 @@
 export const VERSION = 2;
 export const EMPTY = {
   version: VERSION, hidden: false, theme: null, holdings: [], savings: [], deposits: [],
+  watch: [], goal: null, // shares you follow but don't own, and a total to aim for in cents
   // `moves` is the percent that counts as a big one, or false. `told` is the day of each ticker's last alert.
   alerts: { moves: false, deposits: false, savings: false }, told: {},
 };
@@ -163,8 +164,12 @@ export function upgrade(saved) {
 
 /** Applies fresh prices: a Map from symbol to { price, previous, at, fx }. */
 export function applyQuotes(state, quotes) {
-  const holdings = state.holdings.map((h) => (quotes.has(h.symbol) ? { ...h, ...quotes.get(h.symbol) } : h));
-  return { ...state, holdings };
+  const fresh = (item) => {
+    if (!quotes.has(item.symbol)) return item;
+    const { points, ...quote } = quotes.get(item.symbol); // today's points are for the small graphs, not the file
+    return { ...item, ...quote };
+  };
+  return { ...state, holdings: state.holdings.map(fresh), watch: state.watch.map(fresh) };
 }
 
 /** What live-priced holdings gained or lost today, or null if none has traded today. */
@@ -172,6 +177,17 @@ export function changeToday(state, today = toDay()) {
   const traded = state.holdings.filter((h) => h.previous && h.at && toDay(new Date(h.at * 1000)) === today);
   if (!traded.length) return null;
   return sum(traded, (h) => holdingValue(h) - cents(h.units * h.previous * h.fx));
+}
+
+const tradedToday = (item, today) => item.previous && item.at && toDay(new Date(item.at * 1000)) === today;
+
+/** What moved most today by percent, among what you own and what you watch. */
+export function movers(state, count = 3, today = toDay()) {
+  const owned = new Set(state.holdings.filter((h) => h.units).map((h) => h.symbol));
+  return [...state.holdings.filter((h) => h.units), ...state.watch.filter((w) => !owned.has(w.symbol))]
+    .filter((item) => tradedToday(item, today) && item.price !== item.previous)
+    .map((item) => ({ item, ratio: item.price / item.previous - 1, change: item.units ? holdingValue(item) - cents(item.units * item.previous * item.fx) : null }))
+    .sort((a, b) => Math.abs(b.ratio) - Math.abs(a.ratio)).slice(0, count);
 }
 
 export const setPrice = (state, id, price) => changeHolding(state, id, (h) => ({ ...h, price }));

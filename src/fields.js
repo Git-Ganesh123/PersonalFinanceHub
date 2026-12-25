@@ -217,7 +217,7 @@ export function chooseField(caption, read, options, onpick) {
 export function companyField(kind, onpick) {
   const share = kind === "share";
   const status = el("p", { class: "note", role: "status" });
-  const f = field(share ? "Company or ticker" : "Fund or ticker", text(share ? "Enter the company name." : "Enter the fund name."));
+  const f = field(!kind ? "Company, fund or ticker" : share ? "Company or ticker" : "Fund or ticker", text(share ? "Enter the company name." : "Enter the fund name."));
   f.node.append(status);
   let picked = false;
 
@@ -230,7 +230,7 @@ export function companyField(kind, onpick) {
         const found = await live.search(query);
         // Holdings of the chosen type first, and your own exchange before overseas ones.
         const home = (m) => (CURRENCY === "AUD" && m.symbol.endsWith(".AX") ? 0 : 1);
-        const matches = found.filter((m) => m.kind === kind).sort((a, b) => home(a) - home(b)).slice(0, 4);
+        const matches = found.filter((m) => !kind || m.kind === kind).sort((a, b) => home(a) - home(b)).slice(0, 4);
         if (query === f.input.value.trim() && !picked) status.textContent = matches.length ? "" : "No live price match. You can still add it.";
         return matches.map((m) => ({ ...m, note: m.symbol }));
       } catch (error) {
