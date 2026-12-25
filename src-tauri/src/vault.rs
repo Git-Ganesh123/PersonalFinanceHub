@@ -47,25 +47,56 @@ fn remembered(
     Ok(key.clone())
 }
 
-impl SystemKeychain {
-    fn entry() -> Result<keyring::Entry, String> {
-        keyring::Entry::new("Finance Hub", "portfolio-key").map_err(|e| e.to_string())
+/// One named place in the system's keychain.
+struct Entry(&'static str);
+
+impl KeyStore for Entry {
+    fn get(&self) -> Result<Option<Vec<u8>>, String> {
+        match keyring::Entry::new("Finance Hub", self.0).and_then(|entry| entry.get_secret()) {
+            Ok(key) => Ok(Some(key)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(format!("The key didn't come out of {KEEPER}: {e}")),
+        }
     }
+
+    fn set(&self, key: &[u8]) -> Result<(), String> {
+        keyring::Entry::new("Finance Hub", self.0)
+            .and_then(|entry| entry.set_secret(key))
+            .map_err(|e| format!("The key didn't go into {KEEPER}: {e}"))
+    }
+}
+
+/// macOS lets an app read what it saved itself without asking, and knows the
+/// app by its signature. Keys from before the app was signed belong to an app
+/// macOS no longer recognises, so it asks for a password on every opening. A
+/// copy saved by the signed app ends that. The old one stays, in case an older
+/// version is opened again.
+#[cfg(target_os = "macos")]
+const ENTRY: Entry = Entry("portfolio-key-signed");
+#[cfg(target_os = "macos")]
+const BEFORE: Option<Entry> = Some(Entry("portfolio-key"));
+#[cfg(not(target_os = "macos"))]
+const ENTRY: Entry = Entry("portfolio-key");
+#[cfg(not(target_os = "macos"))]
+const BEFORE: Option<Entry> = None;
+
+/// The key from its own place, or else from where it was before, copied over for next time.
+fn moved(entry: &dyn KeyStore, before: Option<&dyn KeyStore>) -> Result<Option<Vec<u8>>, String> {
+    if let Some(key) = entry.get()? {
+        return Ok(Some(key));
+    }
+    let Some(key) = before.map_or(Ok(None), |old| old.get())? else { return Ok(None) };
+    let _ = entry.set(&key); // if this fails the key still works, and it's tried again next time
+    Ok(Some(key))
 }
 
 impl KeyStore for SystemKeychain {
     fn get(&self) -> Result<Option<Vec<u8>>, String> {
-        remembered(&KEY, || match Self::entry()?.get_secret() {
-            Ok(key) => Ok(Some(key)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("The key didn't come out of {KEEPER}: {e}")),
-        })
+        remembered(&KEY, || moved(&ENTRY, BEFORE.as_ref().map(|old| old as &dyn KeyStore)))
     }
 
     fn set(&self, key: &[u8]) -> Result<(), String> {
-        Self::entry()?
-            .set_secret(key)
-            .map_err(|e| format!("The key didn't go into {KEEPER}: {e}"))
+        ENTRY.set(key)
     }
 }
 
@@ -243,6 +274,18 @@ mod tests {
         assert!(load(&dir, &empty).is_err());
         assert!(save(&dir, &empty, "{}").is_err());
         assert_eq!(fs::read(dir.join(FILE)).unwrap(), before);
+    }
+
+    #[test]
+    fn an_older_key_is_copied_once_and_kept() {
+        let (new, old) = (FakeKeychain::default(), FakeKeychain::default());
+        assert_eq!(moved(&new, Some(&old)).unwrap(), None);
+        old.set(b"old").unwrap();
+        assert_eq!(moved(&new, Some(&old)).unwrap().unwrap(), b"old");
+        assert_eq!(new.get().unwrap().unwrap(), b"old");
+        assert_eq!(old.get().unwrap().unwrap(), b"old");
+        new.set(b"new").unwrap();
+        assert_eq!(moved(&new, Some(&old)).unwrap().unwrap(), b"new");
     }
 
     #[test]

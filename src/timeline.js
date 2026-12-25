@@ -65,8 +65,8 @@ export function timeline(holdings, quotes) {
     total + (trade.units > 0 && trade.date ? trade.cost : trade.got !== undefined ? -trade.got
       : trade.units * each(h, start) * 100), 0);
   const gain = Math.round(points.at(-1)[1] - (opening ? points[0][1] : 0) - added);
-  const marks = trades.filter(({ trade, start }) => start > times[0] && (trade.date || trade.units < 0))
-    .map(({ h, trade, start }) => ({ index: Math.max(times.findIndex((time) => time >= start), 0), text: `${trade.units > 0 ? "bought" : "sold"} ${h.name}` }));
+  const marks = trades.filter(({ start }) => start > times[0])
+    .map(({ h, trade, start }) => ({ index: Math.max(times.findIndex((time) => time >= start), 0), text: `${trade.units < 0 ? "sold" : trade.date ? "bought" : "added"} ${h.name}` }));
   return { points, from, gain, marks, since: opening ? null : first };
 }
 

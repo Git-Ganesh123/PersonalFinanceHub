@@ -41,6 +41,7 @@ test("a purchase without a date counts from when it was typed in", () => {
   const line = timeline([a], new Map([["A", quote(10, 11, 12)]]));
   assert.equal(line.from, 1);
   assert.equal(line.gain, 1_000);
+  assert.deepEqual(line.marks, [{ index: 1, text: "added A" }]);
 });
 
 test("nothing to draw without prices", () => {
