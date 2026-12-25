@@ -7,9 +7,10 @@ import { now, commit } from "./app.js";
 import { showSheet, sheetError } from "./sheets.js";
 import { guide } from "./guide.js";
 
-const DENIED = "Notifications are off for Finance Hub. Turn them on in System Settings, under Notifications, then try again.";
+const DENIED = "Notifications are off for Finance Hub. Turn them on in "
+  + (store.onWindows ? "Windows Settings, under System, then Notifications" : "System Settings, under Notifications") + ", then try again.";
 
-/** Asks macOS the first time. Resolves to whether notifications can be shown. */
+/** A Mac asks the first time. Resolves to whether notifications can be shown. */
 export async function allowed() {
   try {
     if (await store.allowNotifications()) {
@@ -53,16 +54,18 @@ export function settingsSheet() {
   } }, "Check for updates");
 
   showSheet("Settings", null, [
-    store.onMac ? el("section", { class: "toggles" },
+    store.native ? el("section", { class: "toggles" },
       el("h3", {}, "Notifications"),
       toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
         el("span", { class: "choice small" }, size, icons.chevron())),
       toggle("Term deposits ending", "A week before, and on the day.", "deposits"),
       toggle("Savings top-ups", "On the days you set for each account.", "savings"),
-      el("p", { class: "note" }, "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.")) : null,
+      el("p", { class: "note" }, store.onWindows
+        ? "To watch prices, Finance Hub keeps running by the clock when you close its window. Quit it there and those alerts stop. The other reminders arrive at 9 am if the computer is on."
+        : "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.")) : null,
     el("div", { class: "rows" },
       el("button", { class: "secondary", type: "button", onclick: () => guide() }, "How to use Finance Hub"),
-      store.onMac ? check : null),
+      store.native ? check : null),
     status,
   ].filter(Boolean));
 }
@@ -96,7 +99,8 @@ export function updateSheet() {
     }
   } }, "Update and restart");
   showSheet("An update is ready", `Version ${newer}`, [
-    el("p", { class: "said" }, "Your numbers stay on this computer and will be here when it opens again. Your Mac may ask for your password so the new version can read them."),
+    el("p", { class: "said" }, "Your numbers stay on this computer and will be here when it opens again."
+      + (store.onMac ? " Your Mac may ask for your password so the new version can read them." : "")),
     button,
   ]);
 }

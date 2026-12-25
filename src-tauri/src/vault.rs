@@ -14,6 +14,9 @@ const FILE: &str = "portfolio.bin";
 const MAGIC: &[u8] = b"PFH1";
 const NONCE_LEN: usize = 24;
 
+/// What this computer calls the place the key is kept.
+const KEEPER: &str = if cfg!(windows) { "Windows Credential Manager" } else { "the keychain" };
+
 pub trait KeyStore {
     fn get(&self) -> Result<Option<Vec<u8>>, String>;
     fn set(&self, key: &[u8]) -> Result<(), String>;
@@ -48,14 +51,14 @@ impl KeyStore for SystemKeychain {
         remembered(&KEY, || match Self::entry()?.get_secret() {
             Ok(key) => Ok(Some(key)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("The keychain didn't unlock: {e}")),
+            Err(e) => Err(format!("The key didn't come out of {KEEPER}: {e}")),
         })
     }
 
     fn set(&self, key: &[u8]) -> Result<(), String> {
         Self::entry()?
             .set_secret(key)
-            .map_err(|e| format!("The keychain didn't accept the key: {e}"))
+            .map_err(|e| format!("The key didn't go into {KEEPER}: {e}"))
     }
 }
 
@@ -65,7 +68,7 @@ pub fn load(dir: &Path, keys: &dyn KeyStore) -> Result<Option<String>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.to_string()),
     };
-    let key = keys.get()?.ok_or("The key is missing from the keychain.")?;
+    let key = keys.get()?.ok_or_else(|| format!("The key is missing from {KEEPER}."))?;
     open(&key, &sealed).map(Some)
 }
 
@@ -74,7 +77,7 @@ pub fn save(dir: &Path, keys: &dyn KeyStore, data: &str) -> Result<(), String> {
     let key = match keys.get()? {
         Some(key) => key,
         // Never replace a file we can't read with one under a new key.
-        None if path.exists() => return Err("The key is missing from the keychain.".into()),
+        None if path.exists() => return Err(format!("The key is missing from {KEEPER}.")),
         None => {
             let key = XChaCha20Poly1305::generate_key(&mut OsRng).to_vec();
             keys.set(&key)?;

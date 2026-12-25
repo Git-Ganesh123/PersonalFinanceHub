@@ -7,7 +7,7 @@ import { formatMoney } from "./format.js";
 export const EVERY = { week: "Every week", fortnight: "Every 2 weeks", month: "Every month" };
 const HOUR = 9; // in the morning
 const AHEAD = 8; // how many top-ups to line up for each account
-const MOST = 60; // macOS keeps only 64
+const MOST = 60; // a Mac keeps only 64
 
 const step = (start, every, n) => (every === "month" ? addMonths(start, n) : addDays(start, n * (every === "week" ? 7 : 14)));
 

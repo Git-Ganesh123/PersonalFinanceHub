@@ -3,6 +3,8 @@
 
 mod market;
 mod notify;
+#[cfg(windows)]
+mod pc;
 mod update;
 mod vault;
 
@@ -56,7 +58,7 @@ fn search(query: String) -> Result<Vec<market::Match>, String> {
     market::search(&query)
 }
 
-/// Asks macOS to allow notifications. Resolves to whether they are.
+/// Asks to show notifications. Resolves to whether they are.
 #[tauri::command(async)]
 fn notify_allow() -> Result<bool, String> {
     notify::allow()
@@ -79,8 +81,23 @@ fn notify_answers() -> Vec<notify::Answer> {
 }
 
 #[tauri::command]
-fn stay_open(state: State<StayOpen>, on: bool) {
+fn stay_open(app: AppHandle, state: State<StayOpen>, on: bool) {
     state.0.store(on, Ordering::Relaxed);
+    #[cfg(windows)]
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_visible(on);
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Whether the desktop shows softly through the window.
+#[tauri::command]
+fn glass() -> bool {
+    #[cfg(windows)]
+    return pc::glass();
+    #[cfg(not(windows))]
+    cfg!(target_os = "macos")
 }
 
 #[tauri::command]
@@ -94,30 +111,55 @@ async fn update_install(app: AppHandle) -> Result<(), String> {
 }
 
 fn main() {
+    #[cfg(not(windows))]
     notify::start();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Opening the app again brings back the copy that's already running.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| pc::show(app)));
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Lock(Mutex::new(())))
         .manage(StayOpen(AtomicBool::new(false)))
         .invoke_handler(tauri::generate_handler![
-            load, save, quote, since, close, search, notify_allow, notify_plan, notify_now, notify_answers, stay_open, update_check, update_install
+            load, save, quote, since, close, search, notify_allow, notify_plan, notify_now, notify_answers, stay_open, glass, update_check, update_install
         ])
         .setup(|app| {
             let app = app.handle().clone();
-            notify::on_answer(move |forward| {
-                let Some(window) = app.get_webview_window("main") else { return };
+            #[cfg(windows)]
+            {
+                pc::tray(&app)?;
+                if let Some(window) = app.get_webview_window("main") {
+                    pc::dress(&window)?;
+                    // An answer that needs nothing more shouldn't cover what you're doing.
+                    if notify::started_for_answer() {
+                        let _ = window.minimize();
+                    }
+                }
+            }
+            let handle = app.clone();
+            let answered = move |forward| {
+                let Some(window) = handle.get_webview_window("main") else { return };
                 if forward {
+                    #[cfg(windows)]
+                    let _ = window.unminimize();
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
                 let _ = window.eval("window.dispatchEvent(new Event('answer'))");
-            });
+            };
+            #[cfg(windows)]
+            if let Err(error) = notify::start(&data_dir(&app)?, answered) {
+                eprintln!("Notifications can't be answered: {error}");
+            }
+            #[cfg(not(windows))]
+            notify::on_answer(answered);
             Ok(())
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                // The Dock icon brings it back, which only a Mac has.
-                if cfg!(target_os = "macos") && window.state::<StayOpen>().0.load(Ordering::Relaxed) {
+                // The Dock icon brings it back on a Mac, and the icon by the clock on Windows.
+                if cfg!(any(target_os = "macos", windows)) && window.state::<StayOpen>().0.load(Ordering::Relaxed) {
                     api.prevent_close();
                     let _ = window.hide();
                 }

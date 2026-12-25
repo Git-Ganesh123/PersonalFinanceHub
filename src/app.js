@@ -384,9 +384,9 @@ function applyTheme() {
 /* Notifications */
 
 let planned = "[]";
-/** Hands macOS the reminders to come, whenever they've changed. */
+/** Hands the computer the reminders to come, whenever they've changed. */
 async function remind() {
-  if (!store.onMac) return;
+  if (!store.native) return;
   store.stayOpen(Boolean(state.alerts.moves)).catch(() => {});
   const reminders = plan(state);
   const text = JSON.stringify(reminders);
@@ -396,7 +396,7 @@ async function remind() {
 }
 
 async function tellMoves() {
-  const moves = store.onMac ? bigMoves(state) : [];
+  const moves = store.native ? bigMoves(state) : [];
   if (!moves.length) return;
   const today = p.toDay();
   const told = {};
@@ -419,7 +419,7 @@ async function settle(id, answer) {
 
 /** Acts on whatever was chosen on notifications, including the one that started the app. */
 async function takeAnswers() {
-  if (!store.onMac) return;
+  if (!store.native) return;
   for (const { id, action } of await store.takeAnswers().catch(() => [])) {
     const [kind, item, day] = id.split(":");
     const account = kind.startsWith("topup") && state.savings.find((a) => a.id === item);
@@ -462,7 +462,8 @@ async function refresh() {
 
 /* Start */
 
-document.documentElement.classList.toggle("see-through", store.seeThrough);
+store.seeThrough.then((on) => document.documentElement.classList.toggle("see-through", on));
+document.documentElement.classList.toggle("windows", store.onWindows);
 $("add").append(icons.add());
 $("hub").before(rosette());
 setIcon($("settings"), icons.settings(), "Settings");
@@ -500,7 +501,7 @@ function wake() {
 const keepToday = () => { if (p.keepTotal(state) !== state) commit((s) => s); };
 window.addEventListener("focus", wake);
 setInterval(wake, 60_000);
-setInterval(() => store.onMac && lookForUpdate(), 6 * 3_600_000);
+setInterval(() => store.native && lookForUpdate(), 6 * 3_600_000);
 
 async function start() {
   try {
@@ -519,7 +520,7 @@ async function start() {
   keepToday();
   refresh();
   remind();
-  if (store.onMac) lookForUpdate();
+  if (store.native) lookForUpdate();
   takeAnswers();
   guideOnce();
 }

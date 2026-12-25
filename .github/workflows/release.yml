@@ -1,6 +1,10 @@
-# Builds the Mac app and publishes it as a new release. Press Run workflow and,
+# Builds the Mac and Windows apps and publishes it as a new release. Press Run workflow and,
 # a few minutes later, every copy of Finance Hub shows that an update is ready.
 # Untick "publish" to only try the build.
+#
+# The Mac app goes out by itself. The Windows app is built at the same time, and
+# is added to the release once both are ready. If Windows fails, the Mac release
+# stands, and "Re-run failed jobs" tries Windows again.
 #
 # The version is the first two numbers in package.json, then this run's number.
 #
@@ -110,3 +114,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "Finance Hub $VERSION" --generate-notes
+
+  windows:
+    uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  add-windows:
+    name: add Windows to the release
+    needs: [mac, windows]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Finance-Hub-Windows
+          path: out
+      - name: Add the installer
+        run: |
+          VERSION="$(node -p 'require("./package.json").version.split(".").slice(0, 2).join(".")').$GITHUB_RUN_NUMBER"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          gh release upload "v$VERSION" out/Finance-Hub-Setup.exe --clobber
+      # Installed Macs read latest.json too, so it changes last, and only when everything checks out.
+      - name: Offer it as an update
+        run: |
+          if [ ! -f out/Finance-Hub-Setup.exe.sig ]; then echo "::warning::No update key, so installed copies won't see this version."; exit 0; fi
+          sudo apt-get install -y minisign
+          node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey' | base64 -d > key.pub
+          base64 -d out/Finance-Hub-Setup.exe.sig > installer.minisig
+          minisign -V -p key.pub -x installer.minisig -m out/Finance-Hub-Setup.exe
+          gh release download "v$VERSION" -p latest.json
+          node scripts/add-windows-update.mjs latest.json out/Finance-Hub-Setup.exe.sig "https://github.com/$GH_REPO/releases/download/v$VERSION/Finance-Hub-Setup.exe" "$VERSION"
+          gh release upload "v$VERSION" latest.json --clobber
