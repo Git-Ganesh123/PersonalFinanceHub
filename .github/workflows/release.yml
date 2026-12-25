@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: macos-26-intel # GitHub often has no Apple silicon Mac free, and gives up after 15 minutes. This builds for both kinds.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
