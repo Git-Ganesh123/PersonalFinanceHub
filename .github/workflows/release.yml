@@ -39,6 +39,41 @@ jobs:
           node-version: 22
           cache: npm
       - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Try the keychain across two signed versions
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          cd "$RUNNER_TEMP"
+          cat > k.c <<'C'
+          #include <Security/Security.h>
+          #include <stdio.h>
+          #include <string.h>
+          int main(int n, char **v) {
+            SecKeychainSetUserInteractionAllowed(false);
+            const char *s = v[2]; UInt32 len = 0; void *data = NULL; OSStatus r;
+            if (v[1][0] == 'w') r = SecKeychainAddGenericPassword(NULL, strlen(s), s, 3, "key", 5, "hello", NULL);
+            else r = SecKeychainFindGenericPassword(NULL, strlen(s), s, 3, "key", &len, &data, NULL);
+            printf("version %d %s %s: %d %s\n", VERSION, v[1], s, (int)r, r == -25308 ? "WOULD ASK" : r == 0 ? "no prompt" : "other");
+            return 0;
+          }
+          C
+          for n in 1 2; do clang -w -DVERSION=$n k.c -framework Security -framework CoreFoundation -o k$n; done
+          for n in 1 2; do cp k$n adhoc$n; codesign -f -s - -i com.example.keytest adhoc$n; done
+          printf %s "$CERTIFICATE" | base64 -D > c.p12
+          security create-keychain -p test sign.keychain
+          security unlock-keychain -p test sign.keychain
+          security import c.p12 -k sign.keychain -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign >/dev/null
+          security set-key-partition-list -S apple-tool:,apple: -s -k test sign.keychain >/dev/null
+          security list-keychains -d user -s sign.keychain $(security list-keychains -d user | tr -d '"')
+          rm c.p12
+          IDENTITY=$(security find-identity -v -p codesigning sign.keychain | awk '/Developer ID/{print $2; exit}')
+          for n in 1 2; do cp k$n signed$n; codesign -f -s "$IDENTITY" --keychain sign.keychain -o runtime -i com.example.keytest signed$n; done
+          security default-keychain
+          ./adhoc1 write AdhocItem; ./adhoc1 read AdhocItem; ./adhoc2 read AdhocItem
+          ./signed1 write SignedItem; ./signed1 read SignedItem; ./signed2 read SignedItem
+          security delete-keychain sign.keychain
+
       - run: npm ci
       - run: npm test
       - run: cargo test --locked
