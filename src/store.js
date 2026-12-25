@@ -5,6 +5,8 @@ const invoke = window.__TAURI__?.core.invoke;
 
 export const onMac = Boolean(invoke) && navigator.userAgent.includes("Macintosh");
 export const onWindows = Boolean(invoke) && navigator.userAgent.includes("Windows");
+/** False in a plain browser, where nothing is kept. */
+export const canSave = Boolean(invoke);
 /** Where notifications and updates work. */
 export const native = onMac || onWindows;
 /** Resolves to whether the desktop shows softly through the window, as on a Mac and Windows 11. Elsewhere it's solid. */
@@ -23,6 +25,14 @@ export async function load() {
 export async function save(state) {
   if (invoke) await invoke("save", { data: JSON.stringify(state) });
 }
+
+/* Backups. The file is locked with a password on the Rust side, and saved wherever you choose. */
+
+/** Resolves to false when choosing where to save was cancelled. */
+export const saveBackup = (data, password, name) => invoke("backup_save", { data, password, name });
+export const openBackup = (file, password) => invoke("backup_open", { file, password });
+/** Moves a saved file that won't open out of the way. It isn't deleted. */
+export const setAside = () => invoke("set_aside");
 
 /* Notifications and updates */
 

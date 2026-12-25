@@ -150,11 +150,11 @@ test("version 1 files open with nothing lost, and newer ones are refused", () =>
   const old = { version: 1, hidden: true, theme: "dark", deposits: [], holdings: [{ id: "a", kind: "share", name: "Co", symbol: null, currency: null, units: 3, cost: 900, price: 4, fx: 1 }] };
   const s = p.upgrade(old);
   assert.deepEqual(p.upgrade(old), s);
-  assert.equal(s.version, 2);
+  assert.equal(s.version, p.VERSION);
   assert.equal(s.hidden, true);
   assert.equal(p.totals(s).all, 1_200);
   assert.equal(p.sell(s, "a", { units: 1, price: 30 }).holdings[0].cost, 600);
-  assert.throws(() => p.upgrade({ ...old, version: 3 }));
+  assert.throws(() => p.upgrade({ ...old, version: p.VERSION + 1 }));
 });
 
 test("sales keep their own profit or loss, apart from the portfolio total", () => {

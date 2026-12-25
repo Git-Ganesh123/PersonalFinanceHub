@@ -4,9 +4,12 @@ import * as live from "./live.js";
 import { $, el, icons, segments, glide, calm } from "./dom.js";
 import { seal, rosette } from "./engraving.js";
 import { formatMoney, formatPrice, formatUnits, formatDay, formatChange, formatPercent, formatShare, formatTime, moneyParts } from "./format.js";
-import { plan, bigMoves, dueTopUp, answerTopUp, topUpQuestion } from "./reminders.js";
+import { plan, bigMoves, dueTopUp, answerTopUp, answerBonus, topUpQuestion } from "./reminders.js";
 import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
 import { chart, spark } from "./chart.js";
+import { nextQuestion } from "./asks.js";
+import { openBackup } from "./backup.js";
+import { CURRENCY } from "./config.js";
 import { timeline, everything } from "./timeline.js";
 import { guide, guideOnce } from "./guide.js";
 import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, watchSheet, addWatchSheet, goalSheet, sheetError } from "./sheets.js";
@@ -19,6 +22,7 @@ let view = "all"; // "all", or the one group that's open
 const wide = matchMedia("(min-width: 860px)"); // the same width as the wide layout in style.css
 let menu = null;
 let menuKinds = "";
+let events = new Map(); // dividends and splits for each ticker
 const days = new Map(); // today's prices for each ticker, for the small graphs
 
 export const now = () => state;
@@ -306,9 +310,11 @@ const cell = ({ id, label }, total) =>
 /** What you've sold. It sits apart because it isn't part of the total. */
 function salesCell(sales) {
   const sum = (list) => list.reduce((total, s) => total + s.gain, 0);
-  const [net, up, down] = [sum(sales), sum(sales.filter((s) => s.gain > 0)), sum(sales.filter((s) => s.gain < 0))];
-  const both = up && down && !state.hidden
-    ? [el("p", { class: "split note number" }, el("span", {}, `Profits ${formatMoney(up)}`), el("span", {}, `Losses ${formatMoney(-down)}`))] : [];
+  const [up, down, paid] = [sum(sales.filter((s) => s.gain > 0)), sum(sales.filter((s) => s.gain < 0)), p.pastDividends(state)];
+  const net = up + down + paid;
+  const parts = [up && `Profits ${formatMoney(up)}`, down && `Losses ${formatMoney(-down)}`, paid && `Dividends ${formatMoney(paid)}`].filter(Boolean);
+  const both = parts.length > 1 && !state.hidden
+    ? [el("p", { class: "split note number" }, parts.map((part) => el("span", {}, part)))] : [];
   return group("sales", "Profit and loss", null, el("span", { class: `number ${state.hidden ? "" : tone(net)}` }, shown(formatChange(net))),
     [...both, ...sales.map(saleRow)]);
 }
@@ -426,13 +432,20 @@ async function takeAnswers() {
     // The hub may have been answered first, and a yes must never count twice.
     if (account && action !== "open" && day > (account.topUp?.answered ?? "")) await settle(item, action);
     else if (action === "open" && kind === "deposit") depositSheet(item);
+    else if (action === "open" && kind === "bonus") savingSheet(item);
+    else if (action === "yes" && kind === "bonus") await commit((s) => answerBonus(s, item, "yes", day), "Bonus done for the month");
     else if (action === "open" && kind === "move") holdingSheet(item);
   }
 }
 window.addEventListener("answer", takeAnswers);
 
-/** The same question as the notification, for when that was missed. */
+/** The same question as the notification, for when that was missed, and at most one of the others. */
 function questions() {
+  const other = nextQuestion(events);
+  return [...topUpQuestions(), ...(other ? [other] : [])];
+}
+
+function topUpQuestions() {
   return state.savings.filter((a) => dueTopUp(a)).map((a) =>
     el("section", { class: "cell ask", "data-move": `ask-${a.id}` },
       el("p", {}, topUpQuestion(a.account, state.hidden ? null : a.topUp.amount)),
@@ -450,14 +463,42 @@ async function refresh() {
   if (!symbols.length || (document.hidden && !state.alerts.moves) || Date.now() - refreshed < REFRESH - 1000) return;
   refreshed = Date.now();
   const quotes = await live.latestAll(symbols);
+  await refreshEvents(quotes);
+  for (const [symbol, quote] of quotes) quotes.set(symbol, p.evenQuote(quote, events.get(symbol)?.splits));
   // Redrawing cuts off anything mid-move, so new prices wait for it.
   const moving = $("cells").getAnimations({ subtree: true });
   await Promise.allSettled(moving.map((animation) => animation.finished));
   for (const [symbol, { points }] of quotes) if (points.length > 1) days.set(symbol, points);
   if (quotes.size) {
-    await commit((s) => p.applyQuotes(s, quotes));
+    await commit((s) => p.applySplits(p.applyQuotes(s, quotes), events));
     await tellMoves();
+    await keepTaxPrices();
   } else refreshed = 0;
+}
+
+let eventsDay = "";
+/** Dividends and splits are asked for once a day, and again when a price jumps enough to be a split. */
+async function refreshEvents(quotes) {
+  const jumped = (h) => {
+    const price = quotes.get(h.symbol)?.price;
+    return price && Math.abs(Math.log(price / h.price)) > 0.35;
+  };
+  const fresh = eventsDay === p.toDay();
+  const recent = p.addDays(p.toDay(), -120); // something just sold may still pay a dividend
+  const wanted = state.holdings.filter((h) => h.symbol && (h.units || h.trades.some((t) => t.units < 0 && t.date > recent))
+    && (!fresh || !events.has(h.symbol) || jumped(h)));
+  if (!wanted.length) return;
+  events = new Map([...events, ...await live.eventsAll([...new Set(wanted.map((h) => h.symbol))])]);
+  eventsDay = p.toDay();
+}
+
+/** Once, just after 30 June 2027: saves what each holding was worth when the tax rules changed. */
+async function keepTaxPrices() {
+  if (CURRENCY !== "AUD") return;
+  for (const h of p.needTaxPrice(state)) {
+    const found = await live.closing(h.symbol, p.TAX_DAY).catch(() => null);
+    if (found) await commit((s) => p.setTaxPrice(s, h.id, found));
+  }
 }
 
 /* Start */
@@ -479,6 +520,7 @@ $("theme").onclick = async () => {
 systemDark.addEventListener("change", () => { applyTheme(); render(); });
 wide.addEventListener("change", () => show(view));
 $("retry").onclick = start;
+$("use-backup").onclick = () => openBackup({ stuck: true, done: start });
 document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n" && !$("sheet").open && !$("hub").hidden) {
     event.preventDefault();

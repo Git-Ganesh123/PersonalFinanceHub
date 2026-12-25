@@ -33,9 +33,12 @@ A private app for Mac and Windows, with no account and no login.
 - **Today's movers, a watchlist and a goal.** See what moved most, follow shares before you buy them, and watch the total fill up towards the amount you're aiming for.
 - **Live prices and graphs.** Pick a company by name and its price keeps itself up to date. Graphs cover a day, a week, a month, a year, 5 years or any length you choose.
 - **Term deposit predictions.** Slide to any day before maturity to see what the deposit will have grown to.
+- **Dividends and share splits.** The app asks “Did you get this dividend?” and adds it to your gain when you say yes. When a company splits its shares, your count follows.
+- **A comparison with your own savings.** Once you’ve held something for 30 days, see what the same money would have made in your best savings account.
 - **Profit and loss.** Record a sale and see what it made or lost, for each one and overall.
-- **Savings from about 100 Australian banks.** Pick the bank and the account. Update the balance by typing it, or from the transaction file your bank lets you download. Some accounts show what they ask for each month to earn the bonus rate.
+- **Savings from about 100 Australian banks.** Pick the bank and the account. Update the balance by typing it, or from the transaction file your bank lets you download. Some accounts show what they ask for each month to earn the bonus rate, and the app checks with you in the last week of the month.
 - **Reminders you answer with one click** (Mac and Windows). “Did you put $20 into your saver?” Yes adds it, No asks again tomorrow. Others warn you when a term deposit is about to end or a price moves sharply. All are off until you turn them on.
+- **A backup only you can open.** Save everything to one file, locked with a password, and open it on another computer.
 - **Hide the numbers.** The eye button swaps every amount for dots when someone's nearby.
 - **Light and dark.** It follows your computer until you choose.
 
@@ -45,6 +48,7 @@ A private app for Mac and Windows, with no account and no login.
 |---|---|
 | **Where your numbers live** | In one file on your computer, encrypted with XChaCha20-Poly1305. The key is random and sits in your system keychain (Keychain on a Mac, Credential Manager on Windows). |
 | **What goes online** | Price lookups to Yahoo Finance, and a check with GitHub for a newer version. Price lookups carry a ticker, a currency pair, or what you type in the company search. How much you own is never sent. |
+| **Backups** | Made only when you ask, and saved where you choose. The file is encrypted with a key made from your password by Argon2id. |
 | **Files from your bank** | Read on your computer for the latest balance, which you check before saving. The file isn’t kept or sent. |
 | **What it asks for** | No name, email, bank login or account. There are no analytics. |
 
@@ -100,9 +104,13 @@ The Apple secrets for signing and notarising are listed in [`release.yml`](.gith
 - On Windows, the first time you open the installer it may say "Windows protected your PC", because it isn't signed. Press **More info**, then **Run anyway**.
 - The desktop shows softly through the window on a Mac and on Windows 11. On Windows 10 the window is solid.
 - Bank names, account names and bonus rules were collected in December 2026 and will drift. Check the rules with your bank.
+- Dividends come from Yahoo as an amount for each share, so what the app adds is an estimate, before tax and franking credits. It asks 30 days after a share's ex-dividend date and 14 days after an ETF's. You can correct any of them under Dividends.
+- Dividends and splits need live prices, so something you price yourself doesn't have them.
+- The savings comparison uses today's rate for the whole time, before tax, and leaves out anything you've sold part of.
+- Australia's capital gains tax [changes on 1 July 2027](https://www.legislation.gov.au/C2026A00049), when what your shares were worth just before that day starts to matter. Opened after that, the app saves the 30 June 2027 price of each live-priced holding. Check it with a tax agent before you rely on it.
 - Buying more of something merges it with what you hold. Selling part of it keeps your average cost.
 - Term deposits use simple interest over the actual days, on a 365-day year, paid at maturity. A deposit counts as the amount you put in until the day it matures. Your bank's figure may differ slightly.
-- The key never leaves your keychain, so copying the file to another computer won't open it there.
+- The key never leaves your keychain, so copying the file to another computer won't open it there. Use a backup for that. A forgotten backup password can't be reset.
 - Nothing here is financial or tax advice.
 
 ## Licence

@@ -15,6 +15,7 @@ use std::sync::{
 #[cfg(target_os = "macos")]
 use tauri::RunEvent;
 use tauri::{AppHandle, Manager, State, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
 
 /// Serialises access to the file, so two quick saves can't interleave.
 struct Lock(Mutex<()>);
@@ -51,6 +52,33 @@ fn since(symbol: String, from: i64) -> Result<market::Quote, String> {
 #[tauri::command(async)]
 fn close(symbol: String, until: i64) -> Result<market::Close, String> {
     market::close(&symbol, until)
+}
+
+#[tauri::command(async)]
+fn events(symbol: String) -> Result<market::Events, String> {
+    market::events(&symbol)
+}
+
+/// Asks where to put a backup and writes it there. False when that was cancelled.
+#[tauri::command(async)]
+fn backup_save(window: tauri::WebviewWindow, data: String, password: String, name: String) -> Result<bool, String> {
+    let sealed = vault::seal_backup(&password, &data)?;
+    let Some(chosen) = window.dialog().file().set_parent(&window).set_file_name(name).blocking_save_file() else { return Ok(false) };
+    let path = chosen.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(path, sealed).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command(async)]
+fn backup_open(file: Vec<u8>, password: String) -> Result<String, String> {
+    vault::open_backup(&password, &file)
+}
+
+/// Makes room for a backup when the saved file can't be opened.
+#[tauri::command(async)]
+fn set_aside(app: AppHandle, lock: State<Lock>) -> Result<(), String> {
+    let _guard = lock.0.lock().map_err(|e| e.to_string())?;
+    vault::set_aside(&data_dir(&app)?)
 }
 
 #[tauri::command(async)]
@@ -119,10 +147,11 @@ fn main() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| pc::show(app)));
     builder
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .manage(Lock(Mutex::new(())))
         .manage(StayOpen(AtomicBool::new(false)))
         .invoke_handler(tauri::generate_handler![
-            load, save, quote, since, close, search, notify_allow, notify_plan, notify_now, notify_answers, stay_open, glass, update_check, update_install
+            load, save, quote, since, close, events, search, backup_save, backup_open, set_aside, notify_allow, notify_plan, notify_now, notify_answers, stay_open, glass, update_check, update_install
         ])
         .setup(|app| {
             let app = app.handle().clone();

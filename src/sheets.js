@@ -2,13 +2,14 @@
 
 import * as p from "./portfolio.js";
 import * as live from "./live.js";
-import { CURRENCY } from "./config.js";
+import { CURRENCY, LOCALE } from "./config.js";
 import { $, el, icons, segments, calm } from "./dom.js";
 import { field, dayField, chooseField, companyField, readAll, form, submitRow, actionRow, facts, text, positive, NUMBER } from "./fields.js";
 import { BANKS, TYPES, ALSO } from "./banks.js";
-import { RULES } from "./rules.js";
+import { ruleFor } from "./rules.js";
+import { dividendsSheet, savingsNote } from "./asks.js";
 import { readBalance } from "./statement.js";
-import { EVERY, topUpDays, topUpQuestion } from "./reminders.js";
+import { EVERY, topUpDays, topUpQuestion, bonusDone, answerBonus } from "./reminders.js";
 import { allowed } from "./settings.js";
 import { native } from "./store.js";
 import { chart } from "./chart.js";
@@ -189,12 +190,16 @@ const rateField = (caption, optional) =>
     return n;
   }, NUMBER);
 
-/** What the account asks for each month, or null when nobody has checked it. */
-const ruleFor = (bank, account) => RULES[bank]?.[account] ?? null;
-function ruleNote({ text, checked, sure, steps }) {
+function ruleNote(a) {
+  const { text, checked, sure, steps } = ruleFor(a);
+  const month = new Date().toLocaleDateString(LOCALE, { month: "long" });
+  const settled = bonusDone(a);
   return el("div", { class: "rule" },
     el("p", {}, steps ? `For the bonus rate: ${text[0].toLowerCase()}${text.slice(1)}` : text),
-    el("p", { class: "note" }, `From the bank’s website, ${formatDay(checked)}.${sure ? "" : " Check it with your bank."}`));
+    el("p", { class: "note" }, `From the bank’s website, ${formatDay(checked)}.${sure ? "" : " Check it with your bank."}`),
+    !steps ? null : settled ? el("p", {}, a.bonus.got ? `Done for ${month}` : `Skipped for ${month}`)
+      : el("button", { class: "secondary", type: "button", onclick: () => finish((s) => answerBonus(s, a.id, "yes"), `${a.account} is done for ${month}`,
+        (s) => p.restore(s, "savings", a)) }, `Done for ${month}`));
 }
 
 function savingForm() {
@@ -303,6 +308,8 @@ export function holdingSheet(id) {
   const gain = p.holdingGain(h);
   const percent = h.cost ? ` (${formatPercent(gain / h.cost)})` : "";
   const word = unitWord(h, 2);
+  const paid = p.dividendsOf(h);
+  const taxPrice = p.taxPriceOf(h);
 
   const since = p.boughtOn(h);
   const subtitle = [h.symbol, since && `since ${formatDay(since)}`].filter(Boolean).join(" · ");
@@ -314,9 +321,13 @@ export function holdingSheet(id) {
       [word[0].toUpperCase() + word.slice(1), shown(formatUnits(h.units))],
       ["You paid", shown(formatMoney(h.cost))],
       [gain < 0 ? "Loss" : "Gain", shown(formatMoney(Math.abs(gain)) + percent), now().hidden ? "" : tone(gain)],
+      paid && ["Including dividends", shown(formatMoney(paid))],
+      taxPrice !== null && ["Price on 30 June 2027", formatPrice(taxPrice)],
     ),
+    savingsNote(h),
     el("button", { class: "secondary wide", type: "button", onclick: () => sellSheet(h.id) }, "Sell"),
-  ]);
+    h.dividends && !now().hidden ? el("button", { class: "secondary wide below", type: "button", onclick: () => dividendsSheet(h.id) }, "Dividends") : null,
+  ].filter(Boolean));
 }
 
 /** Something you follow but don't own. */
@@ -557,12 +568,11 @@ export function savingSheet(id) {
   const a = now().savings.find((item) => item.id === id);
   if (!a) return;
   const balance = balanceField("New balance");
-  const rule = ruleFor(a.bank, a.account);
   showSheet(a.bank, a.account, [
     el("p", { class: "price number" }, shown(formatMoney(a.amount))),
     el("p", { class: "note" }, `Balance on ${formatDay(a.day)}`),
     a.rate ? facts(["Interest", `${a.rate}% a year`], ["In a year, about", shown(`+${formatMoney(Math.round((a.amount * a.rate) / 100))}`)]) : el("div", { class: "gap" }),
-    rule && ruleNote(rule),
+    ruleFor(a) && ruleNote(a),
     form(async () => {
       const values = readAll(balance);
       if (values) await finish((s) => p.setBalance(s, id, values[0], balance.day()), `${a.account} updated`,
@@ -587,7 +597,7 @@ function topUpSheet(id) {
   }, { type: "date", min: p.toDay() });
   // Money can take days to arrive, and most bonus rates need it there by the end of the month.
   const [today, late] = [p.toDay(), `${p.toDay().slice(0, 8)}24`];
-  const early = ruleFor(a.bank, a.account)?.steps ? (late > today ? late : p.addMonths(late, 1)) : p.addDays(today, 1);
+  const early = ruleFor(a)?.steps ? (late > today ? late : p.addMonths(late, 1)) : p.addDays(today, 1);
   start.input.value = a.topUp ? topUpDays(a.topUp, 1)[0] : early;
   const amount = field("Amount (optional)", (value) => {
     if (!value.trim()) return null;
