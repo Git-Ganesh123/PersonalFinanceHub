@@ -319,6 +319,46 @@ export function holdingSheet(id) {
   ]);
 }
 
+/** Something you follow but don't own. */
+export function watchSheet(id) {
+  const w = now().watch.find((item) => item.id === id);
+  if (!w) return;
+  showSheet(w.name, `${w.symbol} · watching`, [
+    priceGraph(w),
+    el("button", { class: "secondary wide apart", type: "button",
+      onclick: () => finish((s) => p.remove(s, "watch", id), `${w.name} is off your watchlist`, (s) => p.restore(s, "watch", w), "watch") }, "Stop watching"),
+  ]);
+}
+
+export function addWatchSheet() {
+  let match = null;
+  const name = companyField(null, (picked) => { match = picked; });
+  const node = form(async () => {
+    if (!readAll(name)) return;
+    if (!match) return sheetError("Pick one of the matches, so its price can be followed.");
+    const { symbol, name: title } = match;
+    const quote = await live.latest(symbol).catch(() => null);
+    if (!quote) return sheetError("Its price isn’t answering right now. Try again soon.");
+    const id = crypto.randomUUID();
+    await finish((s) => p.applyQuotes({ ...s, watch: [...s.watch.filter((w) => w.symbol !== symbol), { id, symbol, name: title }] }, new Map([[symbol, quote]])),
+      `Watching ${title}`, (s) => p.remove(s, "watch", id), "watch");
+  }, name.node, el("button", { class: "primary wide", type: "submit" }, "Watch"));
+  showSheet("Watch a share or ETF", "It isn’t counted in your total.", [node], { focus: name.input });
+}
+
+export function goalSheet() {
+  const { goal } = now();
+  const amount = field("Portfolio total to reach", positive("Enter an amount above 0."), NUMBER);
+  if (goal) amount.input.value = String(goal / 100);
+  const save = (next, message) => finish((s) => ({ ...s, goal: next }), message, (s) => ({ ...s, goal }));
+  const node = form(async () => {
+    const values = readAll(amount);
+    if (values) await save(Math.round(values[0] * 100), "Goal set");
+  }, amount.node, el("button", { class: "primary wide", type: "submit" }, "Set goal"));
+  showSheet("Your goal", null, [node, goal ? el("button", { class: "secondary wide below", type: "button", onclick: () => save(null, "Goal removed") }, "Remove goal") : null].filter(Boolean),
+    { focus: amount.input });
+}
+
 function priceGraph(h) {
   const number = el("p", { class: "price number" });
   const change = el("p", { class: "note number" });
