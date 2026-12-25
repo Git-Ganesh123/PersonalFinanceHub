@@ -100,6 +100,7 @@ The Apple secrets for signing and notarising are listed in [`release.yml`](.gith
 - On Windows, the first time you open the installer it may say "Windows protected your PC", because it isn't signed. Press **More info**, then **Run anyway**.
 - The desktop shows softly through the window on a Mac and on Windows 11. On Windows 10 the window is solid.
 - Bank names, account names and bonus rules were collected in December 2026 and will drift. Check the rules with your bank.
+- Typed something wrong? Open it and press Edit or Delete. That isn't a sale, so profit and loss stays as it was, and Undo brings it back.
 - Buying more of something merges it with what you hold. Selling part of it keeps your average cost.
 - Term deposits use simple interest over the actual days, on a 365-day year, paid at maturity. A deposit counts as the amount you put in until the day it matures. Your bank's figure may differ slightly.
 - The key never leaves your keychain, so copying the file to another computer won't open it there.
