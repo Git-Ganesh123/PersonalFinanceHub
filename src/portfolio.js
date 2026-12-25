@@ -5,6 +5,8 @@ export const VERSION = 2;
 export const EMPTY = {
   version: VERSION, hidden: false, theme: null, holdings: [], savings: [], deposits: [],
   watch: [], goal: null, // shares you follow but don't own, and a total to aim for in cents
+  // The total at the end of each day the app was open, as { "YYYY-MM-DD": cents }, and which line the graph shows.
+  past: {}, graph: "shares",
   // `moves` is the percent that counts as a big one, or false. `told` is the day of each ticker's last alert.
   alerts: { moves: false, deposits: false, savings: false }, told: {},
 };
@@ -247,6 +249,13 @@ export const remove = (state, list, id) => ({ ...state, [list]: state[list].filt
 export const restore = (state, list, item) => ({ ...state, [list]: [...remove(state, list, item.id)[list], item] });
 
 /* Totals */
+
+/** Keeps today's total, replacing the one from earlier today. Nothing is kept until there's something to count. */
+export function keepTotal(state, today = toDay()) {
+  const { all } = totals(state, today);
+  if (state.past[today] === all || (!all && !Object.keys(state.past).length)) return state;
+  return { ...state, past: { ...state.past, [today]: all } };
+}
 
 export function itemsOf(state, kind) {
   if (kind === "deposit") return state.deposits;

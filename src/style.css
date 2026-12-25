@@ -219,6 +219,11 @@ h2:has([aria-expanded="true"]) + .fold > .fold-inner { opacity: 1; visibility: v
 /* The graph over time, and the bar that shows both the split and the goal */
 .over-time { margin-top: 14px; }
 .reading { display: flex; justify-content: space-between; gap: 12px; }
+.which { min-width: 0; }
+.which .choice select { width: auto; min-height: 0; padding: 0 18px 0 0; border: 0; border-radius: 6px; background: none; color: inherit; font-size: inherit; }
+.which .choice [data-shows="all"] { width: 6.4em; } /* a select is as wide as its longest choice */
+.which .choice > svg { inset: calc(50% - 5px) 3px auto auto; width: 11px; height: 11px; }
+.chart.plain { --tone: var(--focus); }
 .over-time .plot { height: 110px; margin: 6px 0 10px; }
 .chart .before { stroke: var(--quiet); stroke-width: 1.5; opacity: 0.45; }
 .mix { margin-top: 18px; }
@@ -258,7 +263,7 @@ h2:has([aria-expanded="true"]) + .fold > .fold-inner { opacity: 1; visibility: v
 .spark path, .spark line { vector-effect: non-scaling-stroke; }
 .spark line { stroke: var(--quiet); stroke-width: 1; stroke-dasharray: 1 4; opacity: 0.6; }
 .more { min-height: 44px; color: var(--quiet); font-weight: 500; align-content: center; }
-@container (max-width: 270px) { .item.drawn { grid-template-columns: minmax(0, 1fr) auto; } .drawn .number { grid-column: auto; } .spark { display: none; } }
+@container (max-width: 300px) { .item.drawn { grid-template-columns: minmax(0, 1fr) auto; } .drawn .number { grid-column: auto; } .spark { display: none; } }
 
 /* Sliding choices: the menu, the graph range and the type of investment. */
 .segments { position: relative; display: flex; }

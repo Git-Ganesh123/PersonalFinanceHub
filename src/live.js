@@ -28,6 +28,15 @@ export async function rate(currency) {
   return (await history(`${whole}${CURRENCY}=X`, "day")).price * scale;
 }
 
+/** Past exchange rates as [seconds, rate], or none for your own currency or when they don't load. */
+async function rateHistory(currency, range) {
+  const whole = HUNDREDTHS[currency] ?? currency;
+  if (whole === CURRENCY) return [];
+  const scale = whole === currency ? 1 : 0.01;
+  const past = await history(`${whole}${CURRENCY}=X`, range).catch(() => null);
+  return past?.points.map(([time, price]) => [time, price * scale]) ?? [];
+}
+
 /** The latest price of one ticker, with what's needed to value it in your currency. */
 export async function latest(symbol, rates = new Map()) {
   const quote = await history(symbol, "day");
@@ -58,9 +67,10 @@ export async function latestAll(symbols) {
 export async function historyAll(symbols, range) {
   const rates = new Map();
   const load = async (symbol) => {
-    const quote = await history(symbol, range);
-    if (!rates.has(quote.currency)) rates.set(quote.currency, rate(quote.currency));
-    return [symbol, { points: quote.points, price: quote.price, at: quote.at, fx: await rates.get(quote.currency) }];
+    const { currency, points, price, at } = await history(symbol, range);
+    if (!rates.has(currency)) rates.set(currency, Promise.all([rate(currency), rateHistory(currency, range)]));
+    const [fx, fxPoints] = await rates.get(currency);
+    return [symbol, { points, price, at, fx, fxPoints }];
   };
   const results = await Promise.allSettled(symbols.map(load));
   return new Map(results.filter((r) => r.status === "fulfilled").map((r) => r.value));

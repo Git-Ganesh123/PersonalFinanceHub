@@ -7,7 +7,7 @@ import { formatMoney, formatPrice, formatUnits, formatDay, formatChange, formatP
 import { plan, bigMoves, dueTopUp, answerTopUp, topUpQuestion } from "./reminders.js";
 import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
 import { chart, spark } from "./chart.js";
-import { timeline } from "./timeline.js";
+import { timeline, everything } from "./timeline.js";
 import { guide, guideOnce } from "./guide.js";
 import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, watchSheet, addWatchSheet, goalSheet, sheetError } from "./sheets.js";
 
@@ -31,7 +31,7 @@ let queue = Promise.resolve();
 /** Resolves to true, or to false when nothing was saved. */
 export function commit(change, message, undo) {
   queue = queue.then(async () => {
-    const next = change(state);
+    const next = p.keepTotal(change(state));
     try {
       await store.save(next);
     } catch (error) {
@@ -195,48 +195,77 @@ let spanMenu = null;
 let drawn = ""; // what the graph shows now, so it's only redrawn when that changes
 const pasts = new Map();
 
-/** Comes in after the rest of the page, because it needs past prices for everything you hold. */
+/** Whether the graph can show everything, or only what has past prices. */
+function lines() {
+  const priced = state.holdings.some((h) => h.symbol && h.units);
+  const other = state.savings.length || state.deposits.length || state.holdings.some((h) => !h.symbol && h.units);
+  const kept = Object.keys(state.past).some((day) => day < p.toDay());
+  return [priced && "shares", other && kept && "all"].filter(Boolean);
+}
+
+const which = el("select", { "aria-label": "What the graph shows", onchange: () => commit((s) => ({ ...s, graph: which.value })) },
+  el("option", { value: "shares" }, "Shares and ETFs"), el("option", { value: "all" }, "Everything"));
+$("over-time-which").append(which, icons.chevron());
+
+/** Comes in after the rest of the page, because shares need past prices for everything you hold. */
 async function renderOverTime() {
-  const holdings = state.holdings.filter((h) => h.symbol);
-  $("over-time").hidden = !holdings.some((h) => h.units);
-  if ($("over-time").hidden) return;
+  const choices = lines();
+  $("over-time").hidden = !choices.length;
+  if (!choices.length) return;
   spanMenu ??= segments($("over-time-ranges"), "Graph range",
     [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["five", "5Y"]], span, (id) => { span = id; renderOverTime(); });
+  const shows = choices.includes(state.graph) ? state.graph : choices[0];
+  which.value = shows;
+  which.dataset.shows = shows;
+  $("over-time-which").hidden = choices.length < 2;
 
-  const symbols = [...new Set(holdings.map((h) => h.symbol))].sort();
-  const key = `${span} ${symbols}`;
-  const plot = $("over-time-plot");
-  if (!pasts.has(key) || Date.now() - pasts.get(key).asked > REFRESH) {
-    pasts.set(key, { asked: Date.now(), quotes: live.historyAll(symbols, span) });
-    plot.classList.add("waiting");
-  }
   const range = span;
-  const quotes = await pasts.get(key).quotes;
-  if (range !== span) return;
-  plot.classList.remove("waiting");
-  const line = timeline(holdings, quotes);
-  const next = JSON.stringify([key, state.hidden, line]);
+  const line = shows === "all" ? everything(state.past, p.totals(state).all, range) : await sharesLine(range);
+  if (range !== span || (shows === "all") !== (which.value === "all") || line === undefined) return;
+  const next = JSON.stringify([shows, choices.length, range, state.hidden, line]);
   if (next === drawn) return;
   drawn = next;
+  const title = choices.length > 1 ? "" : shows === "all" ? "Everything " : "Shares and ETFs ";
+  const plot = $("over-time-plot");
   if (!line) {
-    pasts.delete(key); // so the next refresh asks again
-    $("over-time-name").textContent = "Shares and ETFs";
+    $("over-time-name").textContent = title;
     $("over-time-value").textContent = "";
     return plot.replaceChildren(el("p", { class: "note plot-empty" }, live.explain("offline")));
   }
   const { points, from, marks, since } = line;
   // Today counts from yesterday's close, like the line under the total.
-  const gain = (span === "day" && !since && p.changeToday(state)) || line.gain;
-  const when = since ? `since ${formatTime(since, "month")}` : SPANS[span];
+  const gain = (shows === "shares" && range === "day" && !since && p.changeToday(state)) || line.gain;
+  const when = since ? `since ${formatTime(since, "month")}` : SPANS[range];
   const read = (point) => {
     const early = point && point[0] < points[from][0];
     const traded = point && marks.filter(({ index }) => points[index] === point).map(({ text }) => `, ${text}`).join("");
-    $("over-time-name").textContent = point ? `${formatTime(point[0], span)}${early ? ", before you bought" : traded}` : `Shares and ETFs ${when}`;
-    $("over-time-value").className = `number ${point || state.hidden ? "" : tone(gain)}`;
+    const detail = shows === "all" && range !== "five" ? "month" : range;
+    $("over-time-name").textContent = point ? `${formatTime(point[0], detail)}${early ? ", before you bought" : traded}` : `${title}${when}`;
+    // A change in everything includes money you put in, so it isn't coloured as a gain.
+    $("over-time-value").className = `number ${point || state.hidden || shows === "all" ? "" : tone(gain)}`;
     $("over-time-value").textContent = shown(point ? formatMoney(point[1]) : formatChange(gain));
   };
   read(null);
-  plot.replaceChildren(chart({ points, from, marks: [...new Set(marks.map(({ index }) => index))], up: gain >= 0, id: "over-time-fade", onpoint: read, label: `Shares and ETFs ${when}: ${$("over-time-value").textContent}` }));
+  const label = `${shows === "all" ? "Everything" : "Shares and ETFs"} ${when}: ${$("over-time-value").textContent}`;
+  const picture = chart({ points, from, marks: [...new Set(marks.map(({ index }) => index))], up: gain >= 0, id: "over-time-fade", onpoint: read, label });
+  picture.classList.toggle("plain", shows === "all");
+  plot.replaceChildren(picture);
+}
+
+/** Resolves to null when no prices answered, and to undefined when another line was chosen meanwhile. */
+async function sharesLine(range) {
+  const holdings = state.holdings.filter((h) => h.symbol);
+  const symbols = [...new Set(holdings.map((h) => h.symbol))].sort();
+  const key = `${range} ${symbols}`;
+  const plot = $("over-time-plot");
+  if (!pasts.has(key)) plot.classList.add("waiting");
+  if (!pasts.has(key) || Date.now() - pasts.get(key).asked > REFRESH) pasts.set(key, { asked: Date.now(), quotes: live.historyAll(symbols, range) });
+  const quotes = await pasts.get(key).quotes;
+  if (range !== span || which.value !== "shares") return undefined;
+  plot.classList.remove("waiting");
+  const line = timeline(holdings, quotes);
+  if (!line) pasts.delete(key); // so the next refresh asks again
+  return line;
 }
 
 /** How the total is split and how far it is towards your goal, in one bar. */
@@ -464,8 +493,11 @@ function wake() {
     render();
     remind();
   }
+  keepToday();
   refresh();
 }
+/** Prices save the total as they arrive. This covers days when nothing else changes. */
+const keepToday = () => { if (p.keepTotal(state) !== state) commit((s) => s); };
 window.addEventListener("focus", wake);
 setInterval(wake, 60_000);
 setInterval(() => store.onMac && lookForUpdate(), 6 * 3_600_000);
@@ -484,6 +516,7 @@ async function start() {
   applyTheme();
   render();
   enter();
+  keepToday();
   refresh();
   remind();
   if (store.onMac) lookForUpdate();
