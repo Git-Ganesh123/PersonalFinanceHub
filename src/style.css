@@ -422,6 +422,7 @@ h3:focus { outline: none; }
 .toggle > input:checked::before { transform: translateX(18px); }
 .rows { display: grid; gap: 10px; margin-bottom: 12px; }
 .below { margin-top: 10px; }
+.entries { margin: 0 -14px 14px; }
 .update {
   min-height: 30px; padding-inline: 12px; margin-inline-end: 4px; border-radius: 15px; white-space: nowrap;
   background: var(--ink); color: var(--on-ink); font-size: 0.8125rem; font-weight: 600; transition: transform 150ms ease-out;
