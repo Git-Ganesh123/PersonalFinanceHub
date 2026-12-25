@@ -8,7 +8,7 @@ use chacha20poly1305::{
     aead::{Aead, AeadCore, KeyInit, OsRng, Payload},
     XChaCha20Poly1305, XNonce,
 };
-use std::{fs, io::Write, path::Path};
+use std::{fs, io::Write, path::Path, sync::Mutex};
 
 const FILE: &str = "portfolio.bin";
 const MAGIC: &[u8] = b"PFH1";
@@ -21,6 +21,22 @@ pub trait KeyStore {
 
 pub struct SystemKeychain;
 
+/// The key while the app is open. macOS can ask for a password each time the
+/// keychain is read, so it's read once instead of on every save.
+static KEY: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+
+/// What was remembered, or else what `ask` finds. An error or a missing key isn't remembered.
+fn remembered(
+    memory: &Mutex<Option<Vec<u8>>>,
+    ask: impl FnOnce() -> Result<Option<Vec<u8>>, String>,
+) -> Result<Option<Vec<u8>>, String> {
+    let mut key = memory.lock().map_err(|e| e.to_string())?;
+    if key.is_none() {
+        *key = ask()?;
+    }
+    Ok(key.clone())
+}
+
 impl SystemKeychain {
     fn entry() -> Result<keyring::Entry, String> {
         keyring::Entry::new("Finance Hub", "portfolio-key").map_err(|e| e.to_string())
@@ -29,11 +45,11 @@ impl SystemKeychain {
 
 impl KeyStore for SystemKeychain {
     fn get(&self) -> Result<Option<Vec<u8>>, String> {
-        match Self::entry()?.get_secret() {
+        remembered(&KEY, || match Self::entry()?.get_secret() {
             Ok(key) => Ok(Some(key)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(e) => Err(format!("The keychain didn't unlock: {e}")),
-        }
+        })
     }
 
     fn set(&self, key: &[u8]) -> Result<(), String> {
@@ -152,6 +168,15 @@ mod tests {
             let mode = fs::metadata(dir.join(FILE)).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    #[test]
+    fn asks_the_keychain_once() {
+        let memory = Mutex::new(None);
+        assert!(remembered(&memory, || Err("refused".into())).is_err());
+        assert_eq!(remembered(&memory, || Ok(None)), Ok(None));
+        assert_eq!(remembered(&memory, || Ok(Some(vec![7]))), Ok(Some(vec![7])));
+        assert_eq!(remembered(&memory, || panic!("asked again")), Ok(Some(vec![7])));
     }
 
     #[test]
