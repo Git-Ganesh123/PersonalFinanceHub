@@ -1,13 +1,13 @@
-//! Notifications. On a Mac, reminders are handed to macOS with their dates, so
-//! it shows them on time even while the app is closed. Windows has its own way, in
+//! Notifications. On a Mac or iPhone, reminders are handed to the system with
+//! their dates, so it shows them on time even while the app is closed. Windows has its own way, in
 //! `notify/pc.rs`. Nothing goes online.
 
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
-/// A notification for a set time, in the computer's own time zone.
+/// A notification for a set time, in the device's own time zone.
 #[derive(Deserialize)]
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(any(target_vendor = "apple", windows)), allow(dead_code))]
 pub struct Reminder {
     pub id: String,
     /// Which buttons it has: `topup`, `topup-open`, `deposit` or `move`.
@@ -22,14 +22,14 @@ pub struct Reminder {
 
 /// What the person chose on a notification: a button, or `open` for a click on the notification itself.
 #[derive(Serialize)]
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(any(target_vendor = "apple", windows)), allow(dead_code))]
 pub struct Answer {
     pub id: String,
     pub action: String,
 }
 
 /// The buttons for each kind of notification: its name, its label, and whether it brings the app forward.
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+#[cfg_attr(not(any(target_vendor = "apple", windows)), allow(dead_code))]
 const KINDS: [(&str, &[(&str, &str, bool)]); 5] = [
     ("topup", &[("yes", "Yes", false), ("no", "No", false), ("skip", "Skip this one", false)]),
     ("topup-open", &[("yes", "Yes", true), ("no", "No", false), ("skip", "Skip this one", false)]),
@@ -46,22 +46,22 @@ pub fn answers() -> Vec<Answer> {
     ANSWERS.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default()
 }
 
-#[cfg(target_os = "macos")]
-pub use mac::*;
+#[cfg(target_vendor = "apple")]
+pub use apple::*;
 
 #[cfg(windows)]
 mod pc;
 #[cfg(windows)]
 pub use pc::*;
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_vendor = "apple", windows)))]
 pub use other::*;
 
-#[cfg(not(any(target_os = "macos", windows)))]
+#[cfg(not(any(target_vendor = "apple", windows)))]
 mod other {
     use super::Reminder;
 
-    const NOT_HERE: &str = "Notifications work only on a Mac or Windows for now.";
+    const NOT_HERE: &str = "Notifications work only on a Mac, iPhone or Windows for now.";
 
     pub fn start() {}
     pub fn on_answer(_: impl Fn(bool) + Send + 'static) {}
@@ -76,8 +76,8 @@ mod other {
     }
 }
 
-#[cfg(target_os = "macos")]
-mod mac {
+#[cfg(target_vendor = "apple")]
+mod apple {
     use super::{Answer, Reminder, ANSWERS, KINDS};
     use block2::{DynBlock, RcBlock};
     use objc2::{

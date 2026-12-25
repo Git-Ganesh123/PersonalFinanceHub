@@ -3,9 +3,12 @@
 
 import { $, el, icons, calm } from "./dom.js";
 import { showSheet, resize } from "./sheets.js";
+import { DEVICE, onPhone } from "./store.js";
 
 const SEEN = "guide-seen-2"; // counts up when there's enough new to show it again
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+
+const PRESS = onPhone ? "Tap" : "Click";
 
 const line = (name, number, tint = "") =>
   el("div", { class: "mini" }, el("span", {}, name), el("span", { class: `number ${tint}` }, number));
@@ -30,7 +33,7 @@ const STEPS = [
   },
   {
     title: "Open a group",
-    text: "Click Shares to see each one, and again to fold it away. The menu at the bottom does the same.",
+    text: `${PRESS} Shares to see each one, and again to fold it away.${onPhone ? "" : " The menu at the bottom does the same."}`,
     draw(art) {
       const rows = [line("Example Energy", "$1,500"), line("Example Foods", "$900")];
       art.append(el("div", { class: "mini-group" }, line("Shares", "$2,400"), ...rows));
@@ -39,7 +42,7 @@ const STEPS = [
   },
   {
     title: "Look back in time",
-    text: "Your shares and ETFs have a graph under your total. Click any one of them for its own. Choose a day, a year or, with Custom, any length you like.",
+    text: `Your shares and ETFs have a graph under your total. ${PRESS} any one of them for its own. Choose a day, a year or, with Custom, any length you like.`,
     draw(art) {
       const path = el("path", { d: "M0 70 C20 66 30 40 50 46 S80 74 100 58 S130 22 152 34 S190 46 206 24 S230 14 240 8", pathLength: 1 });
       art.append(el("svg", { class: "mini-graph", viewBox: "0 0 240 80", "aria-hidden": "true" }, path));
@@ -49,7 +52,7 @@ const STEPS = [
   },
   {
     title: "Record a sale",
-    text: "Click a holding, then Sell. Profit and loss keeps the result of every sale, apart from your total.",
+    text: `${PRESS} a holding, then Sell. Profit and loss keeps the result of every sale, apart from your total.`,
     draw(art) {
       const rows = [line("Example Foods", "+$120", "up"), line("Example Energy", "−$35", "down")];
       art.append(el("div", { class: "mini-group" }, line("Profit and loss", "+$85", "up"), ...rows));
@@ -58,7 +61,7 @@ const STEPS = [
   },
   {
     title: "Keep it up to date",
-    text: "Prices update themselves. For savings, type the new balance or choose a transaction file from your bank, which never leaves this computer. Reminders and backups are in Settings.",
+    text: `Prices update themselves. For savings, type the new balance or choose a transaction file from your bank, which never leaves this ${DEVICE}. Reminders and backups are in Settings.`,
     draw(art) {
       const cells = [line("Balance", "$1,150"), line("Balance", "$1,250", "up")];
       art.append(...cells);

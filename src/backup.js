@@ -62,7 +62,8 @@ function unpack(text) {
 
 /** Asks for a file, then its password. `done` runs once it's open, instead of the usual message. */
 export function openBackup({ stuck = false, done } = {}) {
-  const picker = el("input", { type: "file", accept: ".financehub", onchange: async () => {
+  // An iPhone doesn't know this kind of file, and would grey it out.
+  const picker = el("input", { type: "file", accept: store.onPhone ? "" : ".financehub", onchange: async () => {
     const [file] = picker.files;
     if (!file) return;
     const bytes = file.size < 50_000_000 ? [...new Uint8Array(await file.arrayBuffer())] : [];
@@ -82,7 +83,7 @@ function passwordSheet(name, bytes, stuck, done) {
     try {
       const { day, state } = await busy(node, "Opening…", async () => unpack(await store.openBackup(bytes, values[0])));
       const before = now();
-      // How the app looks and which reminders are on belong to this computer.
+      // How the app looks and which reminders are on belong to this device.
       const { hidden, theme, alerts } = before;
       const next = { ...state, backedUp: day, ...(stuck ? { alerts: p.EMPTY.alerts } : { hidden, theme, alerts }) };
       if (stuck) await store.setAside();

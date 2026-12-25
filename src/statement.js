@@ -1,5 +1,5 @@
 // Finds the latest balance in a transaction file downloaded from a bank.
-// The file is read here, on this computer, and nothing from it is kept but
+// The file is read here, on this device, and nothing from it is kept but
 // the balance you choose to save.
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];

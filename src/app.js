@@ -12,6 +12,7 @@ import { openBackup } from "./backup.js";
 import { CURRENCY } from "./config.js";
 import { timeline, everything } from "./timeline.js";
 import { guide, guideOnce } from "./guide.js";
+import { followKeyboard } from "./keyboard.js";
 import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, watchSheet, addWatchSheet, goalSheet, sheetError } from "./sheets.js";
 
 const REFRESH = 5 * 60_000;
@@ -372,7 +373,7 @@ export async function finish(change, message, undo, kind) {
   setTimeout(() => cell?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" }), 360); // once it has unfolded
 }
 
-/* Theme: follows the computer until you pick one. */
+/* Theme: follows the device until you pick one. */
 
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (state.theme ? state.theme === "dark" : systemDark.matches);
@@ -390,10 +391,10 @@ function applyTheme() {
 /* Notifications */
 
 let planned = "[]";
-/** Hands the computer the reminders to come, whenever they've changed. */
+/** Hands the device the reminders to come, whenever they've changed. */
 async function remind() {
-  if (!store.native) return;
-  store.stayOpen(Boolean(state.alerts.moves)).catch(() => {});
+  if (!store.canRemind) return;
+  if (store.native) store.stayOpen(Boolean(state.alerts.moves)).catch(() => {});
   const reminders = plan(state);
   const text = JSON.stringify(reminders);
   if (text === planned) return;
@@ -425,7 +426,7 @@ async function settle(id, answer) {
 
 /** Acts on whatever was chosen on notifications, including the one that started the app. */
 async function takeAnswers() {
-  if (!store.native) return;
+  if (!store.canRemind) return;
   for (const { id, action } of await store.takeAnswers().catch(() => [])) {
     const [kind, item, day] = id.split(":");
     const account = kind.startsWith("topup") && state.savings.find((a) => a.id === item);
@@ -505,6 +506,12 @@ async function keepTaxPrices() {
 
 store.seeThrough.then((on) => document.documentElement.classList.toggle("see-through", on));
 document.documentElement.classList.toggle("windows", store.onWindows);
+if (store.onPhone) {
+  // The clock and the home bar take a phone's top and bottom, so its buttons go down the side.
+  document.documentElement.classList.add("phone");
+  document.querySelector(".bar").append($("add"));
+  followKeyboard();
+}
 $("add").append(icons.add());
 $("hub").before(rosette());
 setIcon($("settings"), icons.settings(), "Settings");
@@ -542,6 +549,8 @@ function wake() {
 /** Prices save the total as they arrive. This covers days when nothing else changes. */
 const keepToday = () => { if (p.keepTotal(state) !== state) commit((s) => s); };
 window.addEventListener("focus", wake);
+// A phone app that comes back to the front may only say this.
+document.addEventListener("visibilitychange", () => document.hidden || wake());
 setInterval(wake, 60_000);
 setInterval(() => store.native && lookForUpdate(), 6 * 3_600_000);
 
@@ -551,11 +560,11 @@ async function start() {
   } catch (error) {
     $("problem-text").textContent = String(error);
     $("problem").hidden = false;
-    for (const id of ["help", "settings", "hide", "theme", "hub", "dock"]) $(id).hidden = true;
+    for (const id of ["help", "settings", "hide", "theme", "add", "hub", "dock"]) $(id).hidden = true;
     return;
   }
   $("problem").hidden = true;
-  for (const id of ["help", "settings", "hide", "theme", "hub"]) $(id).hidden = false;
+  for (const id of ["help", "settings", "hide", "theme", "add", "hub"]) $(id).hidden = false;
   applyTheme();
   render();
   enter();

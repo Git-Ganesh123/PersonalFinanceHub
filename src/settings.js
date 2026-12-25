@@ -10,9 +10,10 @@ import { backupSheet, openBackup } from "./backup.js";
 import { formatDay } from "./format.js";
 
 const DENIED = "Notifications are off for Finance Hub. Turn them on in "
-  + (store.onWindows ? "Windows Settings, under System, then Notifications" : "System Settings, under Notifications") + ", then try again.";
+  + (store.onWindows ? "Windows Settings, under System, then Notifications"
+    : `${store.onPhone ? "Settings" : "System Settings"}, under Notifications`) + ", then try again.";
 
-/** A Mac asks the first time. Resolves to whether notifications can be shown. */
+/** A Mac or iPhone asks the first time. Resolves to whether notifications can be shown. */
 export async function allowed() {
   try {
     if (await store.allowNotifications()) {
@@ -56,21 +57,22 @@ export function settingsSheet() {
   } }, "Check for updates");
 
   showSheet("Settings", null, [
-    store.native ? el("section", { class: "toggles" },
+    store.canRemind ? el("section", { class: "toggles" },
       el("h3", {}, "Notifications"),
-      toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
-        el("span", { class: "choice small" }, size, icons.chevron())),
+      // A phone pauses apps you aren't using, so only a computer can keep watching prices.
+      store.native ? toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
+        el("span", { class: "choice small" }, size, icons.chevron())) : null,
       toggle("Term deposits ending", "A week before, and on the day.", "deposits"),
       toggle("Savings top-ups", "On the days you set for each account.", "savings"),
       toggle("Savings bonus rates", "Five days before the month ends, if you haven’t earned it.", "bonus"),
-      el("p", { class: "note" }, store.onWindows
+      store.native ? el("p", { class: "note" }, store.onWindows
         ? "To watch prices, Finance Hub keeps running by the clock when you close its window. Quit it there and those alerts stop. The other reminders arrive at 9 am if the computer is on."
-        : "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.")) : null,
+        : "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.") : null) : null,
     store.canSave ? el("section", { class: "backup" },
       el("h3", {}, "Backup"),
-      el("p", { class: "note" }, now().backedUp ? `Last backed up ${formatDay(now().backedUp)}.` : "If this computer is lost, a backup is the only way to get your numbers back."),
+      el("p", { class: "note" }, now().backedUp ? `Last backed up ${formatDay(now().backedUp)}.` : store.onPhone ? "Bring your numbers over from a backup made on your computer." : "If this computer is lost, a backup is the only way to get your numbers back."),
       el("div", { class: "pair" },
-        el("button", { class: "secondary", type: "button", onclick: backupSheet }, "Back up"),
+        store.onPhone ? null : el("button", { class: "secondary", type: "button", onclick: backupSheet }, "Back up"),
         el("button", { class: "secondary", type: "button", onclick: () => openBackup() }, "Open a backup"))) : null,
     el("div", { class: "rows" },
       el("button", { class: "secondary", type: "button", onclick: () => guide() }, "How to use Finance Hub"),

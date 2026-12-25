@@ -54,11 +54,13 @@ export function chart({ points, base = null, up, label, onpoint, from = 0, marks
     }
     onpoint(index === null ? null : points[index]);
   }
-  box.addEventListener("pointermove", (event) => {
+  const follow = (event) => {
     const { left, width } = box.getBoundingClientRect();
     const share = Math.min(Math.max((event.clientX - left) / width, 0), 1);
     show(Math.round(share * (points.length - 1)));
-  });
+  };
+  box.addEventListener("pointerdown", follow);
+  box.addEventListener("pointermove", follow);
   box.addEventListener("pointerleave", () => show(null));
   box.addEventListener("blur", () => show(null));
   box.addEventListener("keydown", (event) => {

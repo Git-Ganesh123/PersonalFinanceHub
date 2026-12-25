@@ -1,14 +1,21 @@
-// Talks to the Rust side, which encrypts the portfolio and saves it on this computer.
+// Talks to the Rust side, which encrypts the portfolio and saves it on this device.
 // Opened in a plain browser there is no Rust side, so nothing is kept.
 
 const invoke = window.__TAURI__?.core.invoke;
 
-export const onMac = Boolean(invoke) && navigator.userAgent.includes("Macintosh");
+// An iPad calls itself a Mac, but only the iPad has a touch screen.
+const touch = navigator.maxTouchPoints > 0;
+const mac = navigator.userAgent.includes("Macintosh");
+export const onMac = Boolean(invoke) && mac && !touch;
 export const onWindows = Boolean(invoke) && navigator.userAgent.includes("Windows");
+export const onPhone = Boolean(invoke) && (/iPhone|iPad/.test(navigator.userAgent) || (mac && touch));
 /** False in a plain browser, where nothing is kept. */
 export const canSave = Boolean(invoke);
-/** Where notifications and updates work. */
+/** On a computer, where the app can stay open and update itself. */
 export const native = onMac || onWindows;
+/** Whether the device can show reminders. */
+export const canRemind = native || onPhone;
+export const DEVICE = onPhone ? "device" : "computer";
 /** Resolves to whether the desktop shows softly through the window, as on a Mac and Windows 11. Elsewhere it's solid. */
 export const seeThrough = onWindows ? invoke("glass") : Promise.resolve(onMac);
 
