@@ -10,7 +10,7 @@ import { RULES } from "./rules.js";
 import { readBalance } from "./statement.js";
 import { EVERY, topUpDays, topUpQuestion } from "./reminders.js";
 import { allowed } from "./settings.js";
-import { onMac } from "./store.js";
+import { native } from "./store.js";
 import { chart } from "./chart.js";
 import { formatMoney, formatPrice, formatUnits, formatDay, formatTime, formatPercent, formatPriceChange, formatChange } from "./format.js";
 import { now, shown, finish, unitWord, tone } from "./app.js";
@@ -568,9 +568,9 @@ export function savingSheet(id) {
       if (values) await finish((s) => p.setBalance(s, id, values[0], balance.day()), `${a.account} updated`,
         (s) => p.restore(s, "savings", a));
     }, actionRow(balance, "Update"), balance.file),
-    onMac ? el("button", { class: "secondary wide apart", type: "button", onclick: () => topUpSheet(id) },
+    native ? el("button", { class: "secondary wide apart", type: "button", onclick: () => topUpSheet(id) },
       a.topUp ? `Next top-up ${formatDay(topUpDays(a.topUp, 1)[0])}` : "Remind me to top up") : null,
-    el("button", { class: `secondary wide ${onMac ? "below" : "apart"}`, type: "button",
+    el("button", { class: `secondary wide ${native ? "below" : "apart"}`, type: "button",
       onclick: () => finish((s) => p.remove(s, "savings", id), `${a.account} removed`, (s) => p.restore(s, "savings", a)) }, "Remove account"),
   ].filter(Boolean));
 }

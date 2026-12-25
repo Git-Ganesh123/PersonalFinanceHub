@@ -1,0 +1,65 @@
+# Builds the Windows app and checks it on a real Windows machine. Release uses
+# it, and it runs on pull requests that change the app. It never publishes.
+name: Windows
+
+on:
+  pull_request:
+    paths: [src/**, src-tauri/**, scripts/windows-check.*, package*.json, .github/workflows/windows.yml]
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: cargo test --locked
+        working-directory: src-tauri
+
+      # A pull request gets no secrets passed in, so its builds can't become updates.
+      - name: Build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          VERSION="$(node -p 'require("./package.json").version.split(".").slice(0, 2).join(".")').$GITHUB_RUN_NUMBER"
+          UPDATES=false
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then UPDATES=true; else unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; fi
+          npx tauri build --bundles nsis \
+            --config "{\"version\":\"$VERSION\",\"bundle\":{\"createUpdaterArtifacts\":$UPDATES}}" -- --locked
+          mkdir out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/Finance-Hub-Setup.exe
+          if [ "$UPDATES" = true ]; then cp src-tauri/target/release/bundle/nsis/*-setup.exe.sig out/Finance-Hub-Setup.exe.sig; fi
+
+      - name: Install it, use it and remove it
+        shell: pwsh
+        run: scripts/windows-check.ps1 out/Finance-Hub-Setup.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Finance-Hub-Windows-check
+          path: check
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Finance-Hub-Windows
+          path: out

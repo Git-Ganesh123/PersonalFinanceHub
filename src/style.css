@@ -101,11 +101,14 @@ path:not([fill]) { fill: none; }
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
 
-/* On a Mac the page thins out, so the blurred desktop comes through it. */
+/* On a Mac and Windows 11 the page thins out, so the blurred desktop comes through it. */
 .see-through, .see-through body { background: none; }
 .see-through body::before { content: ""; position: fixed; inset: 0; z-index: -1; opacity: 0.58; background: var(--ground); }
 
 .total-number, .today, .price, .facts dd, .sheet-head h2 { user-select: text; -webkit-user-select: text; }
+
+/* Windows draws wide grey scrollbars unless told otherwise. */
+.windows * { scrollbar-width: thin; scrollbar-color: var(--field-edge) transparent; }
 
 /* Window bar. The left side stays clear for the macOS window buttons. */
 .bar {

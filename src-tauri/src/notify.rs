@@ -1,11 +1,13 @@
-//! Notifications on a Mac. Reminders are handed to macOS with their dates, so
-//! it shows them on time even while the app is closed. Nothing goes online.
+//! Notifications. On a Mac, reminders are handed to macOS with their dates, so
+//! it shows them on time even while the app is closed. Windows has its own way, in
+//! `notify/pc.rs`. Nothing goes online.
 
 use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
 
 /// A notification for a set time, in the computer's own time zone.
 #[derive(Deserialize)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub struct Reminder {
     pub id: String,
     /// Which buttons it has: `topup`, `topup-open`, `deposit` or `move`.
@@ -20,43 +22,62 @@ pub struct Reminder {
 
 /// What the person chose on a notification: a button, or `open` for a click on the notification itself.
 #[derive(Serialize)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub struct Answer {
     pub id: String,
     pub action: String,
 }
 
+/// The buttons for each kind of notification: its name, its label, and whether it brings the app forward.
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+const KINDS: [(&str, &[(&str, &str, bool)]); 4] = [
+    ("topup", &[("yes", "Yes", false), ("no", "No", false), ("skip", "Skip this one", false)]),
+    ("topup-open", &[("yes", "Yes", true), ("no", "No", false), ("skip", "Skip this one", false)]),
+    ("deposit", &[("open", "Show", true), ("ok", "OK", false)]),
+    ("move", &[("open", "Show graph", true), ("ok", "OK", false)]),
+];
+
+/// Answers wait here until the page asks for them, which may be after a cold start.
+static ANSWERS: Mutex<Vec<Answer>> = Mutex::new(Vec::new());
+
+/// Takes the answers that haven't been dealt with yet.
+pub fn answers() -> Vec<Answer> {
+    ANSWERS.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default()
+}
+
 #[cfg(target_os = "macos")]
 pub use mac::*;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod pc;
+#[cfg(windows)]
+pub use pc::*;
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub use other::*;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 mod other {
-    use super::{Answer, Reminder};
+    use super::Reminder;
 
-    const ONLY_MAC: &str = "Notifications work only on a Mac for now.";
+    const NOT_HERE: &str = "Notifications work only on a Mac or Windows for now.";
 
     pub fn start() {}
     pub fn on_answer(_: impl Fn(bool) + Send + 'static) {}
-    pub fn answers() -> Vec<Answer> {
-        Vec::new()
-    }
     pub fn allow() -> Result<bool, String> {
-        Err(ONLY_MAC.into())
+        Err(NOT_HERE.into())
     }
     pub fn plan(_: &[Reminder]) -> Result<(), String> {
-        Err(ONLY_MAC.into())
+        Err(NOT_HERE.into())
     }
     pub fn now(_: &str, _: &str, _: &str, _: &str) -> Result<(), String> {
-        Err(ONLY_MAC.into())
+        Err(NOT_HERE.into())
     }
 }
 
 #[cfg(target_os = "macos")]
 mod mac {
-    use super::{Answer, Reminder};
+    use super::{Answer, Reminder, ANSWERS, KINDS};
     use block2::{DynBlock, RcBlock};
     use objc2::{
         define_class, msg_send,
@@ -76,18 +97,8 @@ mod mac {
         time::Duration,
     };
 
-    /// Answers wait here until the page asks for them, which may be after a cold start.
-    static ANSWERS: Mutex<Vec<Answer>> = Mutex::new(Vec::new());
     type Told = Box<dyn Fn(bool) + Send>;
     static TOLD: Mutex<Option<Told>> = Mutex::new(None);
-
-    /// The buttons for each kind of notification: its name, its label, and whether it brings the app forward.
-    const KINDS: [(&str, &[(&str, &str, bool)]); 4] = [
-        ("topup", &[("yes", "Yes", false), ("no", "No", false), ("skip", "Skip this one", false)]),
-        ("topup-open", &[("yes", "Yes", true), ("no", "No", false), ("skip", "Skip this one", false)]),
-        ("deposit", &[("open", "Show", true), ("ok", "OK", false)]),
-        ("move", &[("open", "Show graph", true), ("ok", "OK", false)]),
-    ];
 
     define_class!(
         // SAFETY: NSObject has no subclassing rules, and this class has no fields or Drop.
@@ -150,11 +161,6 @@ mod mac {
         if let Ok(mut told) = TOLD.lock() {
             *told = Some(Box::new(tell));
         }
-    }
-
-    /// Takes the answers that haven't been dealt with yet.
-    pub fn answers() -> Vec<Answer> {
-        ANSWERS.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default()
     }
 
     fn categories() -> Retained<NSSet<UNNotificationCategory>> {

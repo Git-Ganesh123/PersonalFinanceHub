@@ -4,8 +4,11 @@
 const invoke = window.__TAURI__?.core.invoke;
 
 export const onMac = Boolean(invoke) && navigator.userAgent.includes("Macintosh");
-/** On a Mac the desktop shows softly through the window. Elsewhere the window is solid. */
-export const seeThrough = onMac;
+export const onWindows = Boolean(invoke) && navigator.userAgent.includes("Windows");
+/** Where notifications and updates work. */
+export const native = onMac || onWindows;
+/** Resolves to whether the desktop shows softly through the window, as on a Mac and Windows 11. Elsewhere it's solid. */
+export const seeThrough = onWindows ? invoke("glass") : Promise.resolve(onMac);
 
 /** Tells the window itself, so the glass behind the page turns light or dark with it. */
 export function setWindowTheme(theme) {
