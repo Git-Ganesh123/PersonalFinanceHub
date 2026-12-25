@@ -7,7 +7,11 @@ if (-not $env:CI) { throw 'This replaces your saved numbers, so it runs only on 
 
 $pictures = New-Item -ItemType Directory -Force check
 $classKey = 'HKCU:\Software\Classes\CLSID\{6F0D6C5E-3B0A-4B57-9D0E-5A1C7F24B8D3}'
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+# Lets the check look inside the page. A build machine runs everything as administrator,
+# where WebView2 ignores its environment variable and listens only to this.
+$policy = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item $policy -Force | Out-Null
+Set-ItemProperty $policy 'personal-finance-hub.exe' '--remote-debugging-port=9222'
 
 # What Windows itself does when a button on a notification is pressed.
 Add-Type @'
