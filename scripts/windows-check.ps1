@@ -71,7 +71,14 @@ try {
     Step 'Bring it forward' { [Press]::Button('open|deposit:d1:2030-01-02'); Start-Sleep 3 }
     Picture 'deposit'
 }
-catch { Picture 'failed'; throw }
+catch {
+    Picture 'failed'
+    # What was going on, for the log.
+    Get-Process personal-finance-hub, msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, Responding, MainWindowTitle | Out-Host
+    try { Invoke-RestMethod http://127.0.0.1:9222/json | Out-Host } catch { Write-Host "No page answered: $_" }
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue | Format-List TimeCreated, Message | Out-Host
+    throw
+}
 
 Quit
 Step 'Remove' { Start-Process (Join-Path (Split-Path $app) 'uninstall.exe') '/S' -Wait; Start-Sleep 8 }

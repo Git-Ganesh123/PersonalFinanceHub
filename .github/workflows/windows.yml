@@ -52,6 +52,17 @@ jobs:
       - name: Install it, use it and remove it
         shell: pwsh
         run: scripts/windows-check.ps1 out/Finance-Hub-Setup.exe
+      - name: TEMPORARY pictures in the log
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-CimInstance Win32_Process | Where-Object Name -match 'finance|webview2' | ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)".Substring(0, [Math]::Min(700, "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)".Length)) }
+          Get-ChildItem check/*.png | ForEach-Object {
+            $i = [System.Drawing.Image]::FromFile($_.FullName); $m = New-Object IO.MemoryStream
+            $i.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            "PIC $($_.BaseName)"; [Convert]::ToBase64String($m.ToArray()) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { "B64 $_" }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
