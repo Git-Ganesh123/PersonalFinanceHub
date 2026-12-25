@@ -28,7 +28,7 @@ on:
         type: boolean
         default: true
 
-concurrency: release
+concurrency: release-test
 
 permissions:
   contents: write
