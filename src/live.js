@@ -28,12 +28,21 @@ export async function rate(currency) {
   return (await history(`${whole}${CURRENCY}=X`, "day")).price * scale;
 }
 
+/** Past exchange rates as [seconds, rate], or none for your own currency or when they don't load. */
+async function rateHistory(currency, range) {
+  const whole = HUNDREDTHS[currency] ?? currency;
+  if (whole === CURRENCY) return [];
+  const scale = whole === currency ? 1 : 0.01;
+  const past = await history(`${whole}${CURRENCY}=X`, range).catch(() => null);
+  return past?.points.map(([time, price]) => [time, price * scale]) ?? [];
+}
+
 /** The latest price of one ticker, with what's needed to value it in your currency. */
 export async function latest(symbol, rates = new Map()) {
   const quote = await history(symbol, "day");
   if (!rates.has(quote.currency)) rates.set(quote.currency, rate(quote.currency));
   const fx = await rates.get(quote.currency);
-  return { price: quote.price, previous: quote.previous, at: quote.at, currency: quote.currency, fx };
+  return { price: quote.price, previous: quote.previous, at: quote.at, currency: quote.currency, fx, points: quote.points };
 }
 
 /** What a ticker closed at on a day, or on the last trading day before it, and the exchange rate then. */
@@ -52,6 +61,19 @@ export async function latestAll(symbols) {
   const rates = new Map();
   const results = await Promise.allSettled(symbols.map((symbol) => latest(symbol, rates)));
   return new Map(symbols.flatMap((s, i) => (results[i].status === "fulfilled" ? [[s, results[i].value]] : [])));
+}
+
+/** Price history for every ticker that answers, with what's needed to value it in your currency. */
+export async function historyAll(symbols, range) {
+  const rates = new Map();
+  const load = async (symbol) => {
+    const { currency, points, price, at } = await history(symbol, range);
+    if (!rates.has(currency)) rates.set(currency, Promise.all([rate(currency), rateHistory(currency, range)]));
+    const [fx, fxPoints] = await rates.get(currency);
+    return [symbol, { points, price, at, fx, fxPoints }];
+  };
+  const results = await Promise.allSettled(symbols.map(load));
+  return new Map(results.filter((r) => r.status === "fulfilled").map((r) => r.value));
 }
 
 /** A sentence for a price that didn't load. */

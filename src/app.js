@@ -2,11 +2,14 @@ import * as p from "./portfolio.js";
 import * as store from "./store.js";
 import * as live from "./live.js";
 import { $, el, icons, segments, glide, calm } from "./dom.js";
-import { formatMoney, formatUnits, formatDay, formatChange, formatPercent, formatShare, moneyParts } from "./format.js";
+import { seal, rosette } from "./engraving.js";
+import { formatMoney, formatPrice, formatUnits, formatDay, formatChange, formatPercent, formatShare, formatTime, moneyParts } from "./format.js";
 import { plan, bigMoves, dueTopUp, answerTopUp, topUpQuestion } from "./reminders.js";
 import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
+import { chart, spark } from "./chart.js";
+import { timeline, everything } from "./timeline.js";
 import { guide, guideOnce } from "./guide.js";
-import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, sheetError } from "./sheets.js";
+import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, watchSheet, addWatchSheet, goalSheet, sheetError } from "./sheets.js";
 
 const REFRESH = 5 * 60_000;
 const HIDDEN = "•••••";
@@ -16,6 +19,7 @@ let view = "all"; // "all", or the one group that's open
 const wide = matchMedia("(min-width: 860px)"); // the same width as the wide layout in style.css
 let menu = null;
 let menuKinds = "";
+const days = new Map(); // today's prices for each ticker, for the small graphs
 
 export const now = () => state;
 /** Swaps a number for dots while numbers are hidden. */
@@ -27,7 +31,7 @@ let queue = Promise.resolve();
 /** Resolves to true, or to false when nothing was saved. */
 export function commit(change, message, undo) {
   queue = queue.then(async () => {
-    const next = change(state);
+    const next = p.keepTotal(change(state));
     try {
       await store.save(next);
     } catch (error) {
@@ -73,7 +77,7 @@ function render() {
   const totals = p.totals(state);
   const kinds = p.KINDS.filter(({ id }) => p.itemsOf(state, id).length > 0);
   const sales = p.salesOf(state);
-  if (view === "sales" ? !sales.length : !kinds.some(({ id }) => id === view)) view = "all";
+  if (view === "watch" ? !state.watch.length : view === "sales" ? !sales.length : !kinds.some(({ id }) => id === view)) view = "all";
 
   const { main, cents } = moneyParts(totals.all);
   $("total-number").replaceChildren(...(state.hidden ? [HIDDEN] : [main, el("span", { class: "cents" }, cents)]));
@@ -89,15 +93,19 @@ function render() {
   const dark = isDark();
   setIcon($("theme"), dark ? icons.sun() : icons.moon(), dark ? "Use light mode" : "Use dark mode");
 
+  renderOverTime();
   renderMix(kinds, totals);
 
   const first = (kinds.length || sales.length) && document.querySelector(".empty");
   const focused = document.activeElement?.dataset?.focus;
   glide($("cells"), () =>
-    $("cells").replaceChildren(...questions(), ...kinds.map((k) => cell(k, totals[k.id])),
+    $("cells").replaceChildren(...questions(), ...moversCell(), ...kinds.map((k) => cell(k, totals[k.id])),
       ...(kinds.length || sales.length ? [] : [empty()]),
-      ...p.KINDS.filter((k) => !kinds.includes(k)).map(addCell),
-      ...(sales.length ? [salesCell(sales)] : [])));
+      ...(kinds.length || state.watch.length ? [watchCell()] : []),
+      ...(sales.length ? [salesCell(sales)] : []),
+      ...(kinds.length < p.KINDS.length ? [el("div", { class: `adds ${kinds.length === 1 ? "roomy" : ""}` }, p.KINDS.filter((k) => !kinds.includes(k)).map(addCell))] : [])));
+  const groups = $("cells").querySelectorAll(":scope > .group");
+  groups.forEach((node, i) => node.classList.toggle("alone", groups.length % 2 === 1 && i === (state.watch.length ? groups.length - 1 : 0)));
   if (focused) document.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
 
   $("dock").hidden = !kinds.length && !sales.length;
@@ -125,7 +133,7 @@ function renderMenu(kinds) {
   const signature = kinds.map((k) => k.id).join();
   if (signature === menuKinds) return;
   menuKinds = signature;
-  menu = segments($("menu"), "Show", [["all", "All"], ...kinds.map((k) => [k.id, k.short])], view === "sales" ? "all" : view, show);
+  menu = segments($("menu"), "Show", [["all", "All"], ...kinds.map((k) => [k.id, k.short])], ["sales", "watch"].includes(view) ? "all" : view, show);
 }
 
 /** With room to spare, every group is open until you pick one. */
@@ -134,7 +142,7 @@ const isOpen = (id) => view === id || (view === "all" && wide.matches);
 /** Opens one group and closes the others, keeping the menu and the cells in step. */
 function show(id) {
   view = id;
-  if (menuKinds) menu.select(id === "sales" ? "all" : id);
+  if (menuKinds) menu.select(["sales", "watch"].includes(id) ? "all" : id);
   for (const head of document.querySelectorAll(".cell-head")) {
     head.setAttribute("aria-expanded", String(isOpen(head.dataset.focus)));
   }
@@ -148,27 +156,152 @@ function empty() {
 /** A quiet way in for each kind you don't hold yet. */
 const addCell = ({ id, add }) =>
   el("button", { class: "cell add-cell", type: "button", "data-move": id, "data-focus": id, onclick: () => addSheet(id) },
-    icons.add(), el("span", {}, add));
+    seal(id), icons.add(), el("span", {}, add));
 
-/** How the total is split, shown where there's room for it. */
+/** What moved most today. With one mover the line under the total already says it. */
+function moversCell() {
+  const found = p.movers(state);
+  if (found.length < 2) return [];
+  return [el("section", { class: "cell movers", "data-move": "movers" },
+    el("h2", {}, "Today’s movers"),
+    el("div", { class: "movers-row" }, found.map(({ item, ratio, change }) =>
+      el("button", { class: "mover", type: "button", title: item.name, "data-focus": `mover-${item.id}`, onclick: () => (change === null ? watchSheet : holdingSheet)(item.id) },
+        el("span", { class: "name" }, item.name),
+        el("span", { class: `number ${tone(ratio)}` }, formatPercent(ratio)),
+        el("span", { class: "note number" }, change === null ? el("span", { class: "words" }, "Watching") : state.hidden ? "" : formatChange(change))))))];
+}
+
+/** Shares you follow but don't own. */
+function watchCell() {
+  if (!state.watch.length) {
+    return el("section", { class: "cell invite", "data-move": "watch" },
+      el("h2", {}, "Watchlist"),
+      el("p", { class: "note" }, "Follow a share or ETF before you buy it."),
+      el("button", { class: "secondary", type: "button", "data-focus": "watch", onclick: addWatchSheet }, "Watch one"));
+  }
+  const rows = state.watch.map((w) => {
+    const ratio = w.previous ? w.price / w.previous - 1 : 0;
+    return row(w, w.name, formatPrice(w.price, w.currency), w.symbol, formatPercent(ratio), tone(ratio), () => watchSheet(w.id), "", true);
+  });
+  const more = el("button", { class: "item more", type: "button", onclick: addWatchSheet }, "Watch another");
+  return group("watch", "Watchlist", null, "", [...rows, more]);
+}
+
+/* Shares and ETFs over time */
+
+const SPANS = { day: "today", week: "this week", month: "this month", year: "this year", five: "in 5 years" };
+let span = "month";
+let spanMenu = null;
+let drawn = ""; // what the graph shows now, so it's only redrawn when that changes
+const pasts = new Map();
+
+/** Whether the graph can show everything, or only what has past prices. */
+function lines() {
+  const priced = state.holdings.some((h) => h.symbol && h.units);
+  const other = state.savings.length || state.deposits.length || state.holdings.some((h) => !h.symbol && h.units);
+  const kept = Object.keys(state.past).some((day) => day < p.toDay());
+  return [priced && "shares", other && kept && "all"].filter(Boolean);
+}
+
+const which = el("select", { "aria-label": "What the graph shows", onchange: () => commit((s) => ({ ...s, graph: which.value })) },
+  el("option", { value: "shares" }, "Shares and ETFs"), el("option", { value: "all" }, "Everything"));
+$("over-time-which").append(which, icons.chevron());
+
+/** Comes in after the rest of the page, because shares need past prices for everything you hold. */
+async function renderOverTime() {
+  const choices = lines();
+  $("over-time").hidden = !choices.length;
+  if (!choices.length) return;
+  spanMenu ??= segments($("over-time-ranges"), "Graph range",
+    [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["five", "5Y"]], span, (id) => { span = id; renderOverTime(); });
+  const shows = choices.includes(state.graph) ? state.graph : choices[0];
+  which.value = shows;
+  which.dataset.shows = shows;
+  $("over-time-which").hidden = choices.length < 2;
+
+  const range = span;
+  const line = shows === "all" ? everything(state.past, p.totals(state).all, range) : await sharesLine(range);
+  if (range !== span || (shows === "all") !== (which.value === "all") || line === undefined) return;
+  const next = JSON.stringify([shows, choices.length, range, state.hidden, line]);
+  if (next === drawn) return;
+  drawn = next;
+  const title = choices.length > 1 ? "" : shows === "all" ? "Everything " : "Shares and ETFs ";
+  const plot = $("over-time-plot");
+  if (!line) {
+    $("over-time-name").textContent = title;
+    $("over-time-value").textContent = "";
+    return plot.replaceChildren(el("p", { class: "note plot-empty" }, live.explain("offline")));
+  }
+  const { points, from, marks, since } = line;
+  // Today counts from yesterday's close, like the line under the total.
+  const gain = (shows === "shares" && range === "day" && !since && p.changeToday(state)) || line.gain;
+  const when = since ? `since ${formatTime(since, "month")}` : SPANS[range];
+  const read = (point) => {
+    const early = point && point[0] < points[from][0];
+    const traded = point && marks.filter(({ index }) => points[index] === point).map(({ text }) => `, ${text}`).join("");
+    const detail = shows === "all" && range !== "five" ? "month" : range;
+    $("over-time-name").textContent = point ? `${formatTime(point[0], detail)}${early ? ", before you bought" : traded}` : `${title}${when}`;
+    // A change in everything includes money you put in, so it isn't coloured as a gain.
+    $("over-time-value").className = `number ${point || state.hidden || shows === "all" ? "" : tone(gain)}`;
+    $("over-time-value").textContent = shown(point ? formatMoney(point[1]) : formatChange(gain));
+  };
+  read(null);
+  const label = `${shows === "all" ? "Everything" : "Shares and ETFs"} ${when}: ${$("over-time-value").textContent}`;
+  const picture = chart({ points, from, marks: [...new Set(marks.map(({ index }) => index))], up: gain >= 0, id: "over-time-fade", onpoint: read, label });
+  picture.classList.toggle("plain", shows === "all");
+  plot.replaceChildren(picture);
+}
+
+/** Resolves to null when no prices answered, and to undefined when another line was chosen meanwhile. */
+async function sharesLine(range) {
+  const holdings = state.holdings.filter((h) => h.symbol);
+  const symbols = [...new Set(holdings.map((h) => h.symbol))].sort();
+  const key = `${range} ${symbols}`;
+  const plot = $("over-time-plot");
+  if (!pasts.has(key)) plot.classList.add("waiting");
+  if (!pasts.has(key) || Date.now() - pasts.get(key).asked > REFRESH) pasts.set(key, { asked: Date.now(), quotes: live.historyAll(symbols, range) });
+  const quotes = await pasts.get(key).quotes;
+  if (range !== span || which.value !== "shares") return undefined;
+  plot.classList.remove("waiting");
+  const line = timeline(holdings, quotes);
+  if (!line) pasts.delete(key); // so the next refresh asks again
+  return line;
+}
+
+/** How the total is split and how far it is towards your goal, in one bar. */
 function renderMix(kinds, totals) {
   const parts = kinds.filter((k) => totals[k.id] > 0);
-  $("mix").hidden = state.hidden || parts.length < 2;
+  $("mix").hidden = !parts.length;
   if ($("mix").hidden) return $("mix").replaceChildren();
+  const { goal } = state;
+  const reached = goal && totals.all >= goal;
+  const ask = el("button", { class: "goal", type: "button", "data-focus": "goal", onclick: goalSheet },
+    goal ? ["Goal ", el("span", { class: "number" }, shown(moneyParts(goal).main)),
+      el("span", { class: "goal-far" }, state.hidden ? "" : reached ? "Reached" : `${formatShare(Math.floor((totals.all / goal) * 100) / 100)} there`)]
+      : "Set a goal");
+  if (state.hidden || (parts.length < 2 && !goal)) return $("mix").replaceChildren(ask);
   const bar = parts.map(({ id }) => {
     const part = el("span", { "data-kind": id });
-    part.style.flexGrow = totals[id] / totals.all;
+    part.style.flexGrow = totals[id] / (goal && !reached ? goal : totals.all);
     return part;
   });
-  $("mix").replaceChildren(
+  if (goal && !reached) {
+    const rest = el("span", { class: "rest" });
+    rest.style.flexGrow = 1 - totals.all / goal;
+    bar.push(rest);
+  }
+  $("mix").replaceChildren(...[
+    goal ? ask : null,
     el("div", { class: "mix-bar", "aria-hidden": "true" }, bar),
-    el("ul", {}, parts.map(({ id, label }) =>
-      el("li", {}, el("span", { class: "mix-dot", "data-kind": id }), label, el("span", { class: "number" }, formatShare(totals[id] / totals.all))))));
+    parts.length < 2 ? null : el("ul", {}, parts.map(({ id, label }) =>
+      el("li", {}, el("span", { class: "mix-dot", "data-kind": id }), label, el("span", { class: "number" }, formatShare(totals[id] / totals.all))))),
+    goal ? null : ask,
+  ].filter(Boolean));
 }
 
 const ROWS = { share: holdingRow, etf: holdingRow, saving: savingRow, deposit: depositRow };
 const cell = ({ id, label }, total) =>
-  group(id, label, el("span", { class: "number" }, shown(formatMoney(total))), p.itemsOf(state, id).map(ROWS[id]));
+  group(id, label, seal(id), el("span", { class: "number" }, shown(formatMoney(total))), p.itemsOf(state, id).map(ROWS[id]));
 
 /** What you've sold. It sits apart because it isn't part of the total. */
 function salesCell(sales) {
@@ -176,24 +309,26 @@ function salesCell(sales) {
   const [net, up, down] = [sum(sales), sum(sales.filter((s) => s.gain > 0)), sum(sales.filter((s) => s.gain < 0))];
   const both = up && down && !state.hidden
     ? [el("p", { class: "split note number" }, el("span", {}, `Profits ${formatMoney(up)}`), el("span", {}, `Losses ${formatMoney(-down)}`))] : [];
-  return group("sales", "Profit and loss", el("span", { class: `number ${state.hidden ? "" : tone(net)}` }, shown(formatChange(net))),
+  return group("sales", "Profit and loss", null, el("span", { class: `number ${state.hidden ? "" : tone(net)}` }, shown(formatChange(net))),
     [...both, ...sales.map(saleRow)]);
 }
 
-function group(id, label, number, rows) {
-  return el("section", { class: "cell", "data-move": id },
+function group(id, label, mark, number, rows) {
+  return el("section", { class: "cell group", "data-move": id },
     el("h2", {},
       el("button", {
         class: "cell-head", type: "button", "data-focus": id,
         "aria-expanded": String(isOpen(id)), "aria-controls": `items-${id}`,
         onclick: () => show(view === id ? "all" : id),
-      }, el("span", {}, label), icons.chevron(), number)),
+      }, mark, el("span", {}, label), icons.chevron(), number)),
     el("div", { class: "fold", id: `items-${id}` }, el("div", { class: "fold-inner" }, el("div", { class: "items" }, rows))));
 }
 
-function row(item, name, value, note, side, sideTone, onclick, valueTone = "") {
-  return el("button", { class: "item", type: "button", title: name, "data-focus": item.id, "data-move": item.id, onclick },
-    el("span", { class: "name" }, name), el("span", { class: `number ${valueTone}` }, shown(value)),
+function row(item, name, value, note, side, sideTone, onclick, valueTone = "", open = false) {
+  const today = days.get(item.symbol);
+  return el("button", { class: `item ${today ? "drawn" : ""}`, type: "button", title: name, "data-focus": item.id, "data-move": item.id, onclick },
+    el("span", { class: "name" }, name), today ? spark(today, item.previous ?? today[0][1]) : null,
+    el("span", { class: `number ${valueTone}` }, open ? value : shown(value)),
     el("span", { class: "note" }, note), el("span", { class: `note number ${sideTone}` }, side));
 }
 
@@ -311,13 +446,14 @@ function questions() {
 
 let refreshed = 0;
 async function refresh() {
-  const symbols = [...new Set(state.holdings.filter((h) => h.symbol && h.units).map((h) => h.symbol))];
+  const symbols = [...new Set([...state.holdings.filter((h) => h.symbol && h.units), ...state.watch].map((h) => h.symbol))];
   if (!symbols.length || (document.hidden && !state.alerts.moves) || Date.now() - refreshed < REFRESH - 1000) return;
   refreshed = Date.now();
   const quotes = await live.latestAll(symbols);
   // Redrawing cuts off anything mid-move, so new prices wait for it.
   const moving = $("cells").getAnimations({ subtree: true });
   await Promise.allSettled(moving.map((animation) => animation.finished));
+  for (const [symbol, { points }] of quotes) if (points.length > 1) days.set(symbol, points);
   if (quotes.size) {
     await commit((s) => p.applyQuotes(s, quotes));
     await tellMoves();
@@ -328,6 +464,7 @@ async function refresh() {
 
 document.documentElement.classList.toggle("see-through", store.seeThrough);
 $("add").append(icons.add());
+$("hub").before(rosette());
 setIcon($("settings"), icons.settings(), "Settings");
 setIcon($("help"), icons.help(), "How to use Finance Hub");
 $("help").onclick = () => guide();
@@ -356,8 +493,11 @@ function wake() {
     render();
     remind();
   }
+  keepToday();
   refresh();
 }
+/** Prices save the total as they arrive. This covers days when nothing else changes. */
+const keepToday = () => { if (p.keepTotal(state) !== state) commit((s) => s); };
 window.addEventListener("focus", wake);
 setInterval(wake, 60_000);
 setInterval(() => store.onMac && lookForUpdate(), 6 * 3_600_000);
@@ -376,6 +516,7 @@ async function start() {
   applyTheme();
   render();
   enter();
+  keepToday();
   refresh();
   remind();
   if (store.onMac) lookForUpdate();
