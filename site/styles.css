@@ -238,8 +238,9 @@ input[type="range"] { --track-rest: light-dark(#c3cddd, #46506a); border-radius:
 
 /* Screenshots */
 .screens { padding-block-start: clamp(5rem, 11vw, 9rem); }
-.shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(1rem, 2vw, 1.75rem); margin-block: 3.5rem 1.5rem; }
-.shots img { display: block; width: 100%; height: auto; border-radius: 1.5rem; box-shadow: 0 0 0 1px var(--line), 0 1.5rem 3.5rem -1.75rem var(--shadow); }
+.shot { margin-block-start: 3.5rem; }
+.shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(1rem, 2vw, 1.75rem); margin-block: clamp(1rem, 2vw, 1.75rem) 1.5rem; }
+.shot img, .shots img { display: block; width: 100%; height: auto; border-radius: 1.5rem; box-shadow: 0 0 0 1px var(--line), 0 1.5rem 3.5rem -1.75rem var(--shadow); }
 :root[data-shown="dark"] .on-light, :root:not([data-shown="dark"]) .on-dark { display: none; }
 
 /* Privacy */
@@ -248,12 +249,6 @@ input[type="range"] { --track-rest: light-dark(#c3cddd, #46506a); border-radius:
 .split h3 { font-size: var(--text-body); font-weight: var(--weight-medium); color: var(--text-muted); margin-block-end: 0.75rem; }
 .split li { font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.125rem); line-height: 1.35; letter-spacing: -0.015em; font-weight: var(--weight-medium); }
 .leaves p { margin-block-start: 1.5rem; max-width: 34ch; color: var(--text-muted); }
-
-/* First open */
-.install { padding-block-end: clamp(5rem, 11vw, 9rem); }
-.install > p { max-width: 46ch; margin-block-start: 1.5rem; }
-.install ol { max-width: 46ch; margin-block: 2rem; padding-inline-start: 1.5rem; display: grid; gap: 0.75rem; list-style: decimal; }
-.install li::marker { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 /* Build */
 .build { padding-block-end: clamp(5rem, 11vw, 9rem); }
@@ -267,7 +262,6 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1r
 footer a { color: var(--text); padding-block: 0.25rem; }
 
 @media (max-width: 56rem) {
-  .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero-in { grid-template-columns: minmax(0, 1fr); padding-block: 6rem 3.5rem; gap: 2.5rem; min-height: 0; }
   .stage { width: 100%; max-width: 32rem; }
   .rosette { width: 38rem; }
@@ -286,7 +280,9 @@ footer a { color: var(--text); padding-block: 0.25rem; }
   .cat button > svg { grid-area: mark; }
   .split { grid-template-columns: minmax(0, 1fr); }
   .screen video { aspect-ratio: 4 / 5; }
-  .shots { grid-template-columns: repeat(4, min(17rem, 76vw)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin-inline: calc(var(--gutter) * -1); padding: 0.25rem var(--gutter) 2rem; margin-block: 2.25rem 0; scroll-padding-inline: var(--gutter); scrollbar-width: none; }
+  .shot { margin-block-start: 2.25rem; }
+  .shot img { border-radius: 0.75rem; }
+  .shots { grid-template-columns: repeat(3, min(17rem, 76vw)); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; margin-inline: calc(var(--gutter) * -1); padding: 0.25rem var(--gutter) 2rem; margin-block: 0.75rem 0; scroll-padding-inline: var(--gutter); scrollbar-width: none; }
   .shots li { scroll-snap-align: start; }
   figcaption { flex-direction: column; } /* keeps the graph still while the price text changes */
   .ranges { width: 100%; }
