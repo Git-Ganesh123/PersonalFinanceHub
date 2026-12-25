@@ -28,6 +28,22 @@ export async function rate(currency) {
   return (await history(`${whole}${CURRENCY}=X`, "day")).price * scale;
 }
 
+/** Every dividend and split of the last 10 years. The span is fixed, so it says nothing about when you bought. */
+export async function events(symbol) {
+  const { offset, dividends, splits } = await ask("events", { symbol });
+  const day = (at) => new Date((at + offset) * 1000).toISOString().slice(0, 10); // where it trades
+  return {
+    dividends: dividends.map(([at, amount]) => ({ day: day(at), amount })),
+    splits: splits.map(([at, into, from]) => ({ day: day(at), at, into, from })),
+  };
+}
+
+/** The same for every ticker that answers. */
+export async function eventsAll(symbols) {
+  const results = await Promise.allSettled(symbols.map(events));
+  return new Map(symbols.flatMap((s, i) => (results[i].status === "fulfilled" ? [[s, results[i].value]] : [])));
+}
+
 /** Past exchange rates as [seconds, rate], or none for your own currency or when they don't load. */
 async function rateHistory(currency, range) {
   const whole = HUNDREDTHS[currency] ?? currency;

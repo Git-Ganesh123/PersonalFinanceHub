@@ -192,6 +192,7 @@ body:has(.empty) .rosette { mask-image: linear-gradient(transparent 34%, #000 42
 
 .ask { padding: 16px 18px; display: grid; gap: 12px; }
 .ask p { font-weight: 600; text-wrap: pretty; }
+.ask .note { margin-top: 3px; font-weight: 400; }
 .answers { display: flex; flex-wrap: wrap; gap: 8px; }
 .answers button { min-height: 38px; padding-inline: 18px; border-radius: 13px; font-size: 0.9375rem; }
 .answers .skip { margin-inline-start: auto; background: none; color: var(--quiet); padding-inline: 8px; font-weight: 500; }
@@ -388,6 +389,10 @@ span.choice { position: relative; }
 .file .secondary { min-height: 36px; padding-inline: 14px; border-radius: 12px; font-size: 0.875rem; }
 .file p:empty { display: none; }
 .rule { display: grid; gap: 2px; padding: 12px 14px; margin-bottom: 18px; border-radius: 16px; background: var(--well); text-wrap: pretty; font-size: 0.9375rem; }
+.rule .secondary { justify-self: start; min-height: 36px; margin-top: 8px; padding-inline: 14px; border-radius: 12px; font-size: 0.875rem; }
+.rule > p:last-child:not(.note) { margin-top: 6px; font-weight: 600; }
+.compare { margin-block: -4px 18px; text-wrap: pretty; }
+.backup { display: grid; gap: 8px; margin-bottom: 20px; }
 .gap { height: 18px; }
 .apart { margin-top: 18px; }
 .length { display: flex; align-items: center; gap: 8px; margin-top: 12px; }

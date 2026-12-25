@@ -6,6 +6,9 @@
 //   sure     false when the bank's page left some doubt
 //   steps    whether there's anything to do each month
 
+/** What an account asks for each month, or null when nobody has checked it. */
+export const ruleFor = ({ bank, account }) => RULES[bank]?.[account] ?? null;
+
 export const RULES = {
   "AMP Bank": {
     "AMP Saver Account": { text: "Grow your balance by $250, not counting interest.", checked: "2026-12-24", sure: true, steps: true },

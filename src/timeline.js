@@ -4,7 +4,7 @@
 // balances aren't kept, so the line for everything comes from the totals saved each day.
 
 import { dayStart } from "./live.js";
-import { addDays, toDay } from "./portfolio.js";
+import { addDays, evened, toDay } from "./portfolio.js";
 
 /**
  * When a trade began to count. One without a purchase date counts from when it
@@ -37,7 +37,7 @@ function priceAt(points, time) {
 export function timeline(holdings, quotes) {
   const held = holdings.filter((h) => quotes.get(h.symbol)?.points.length && h.trades.length)
     .map((h) => ({ ...h, ...quotes.get(h.symbol) }));
-  const trades = held.flatMap((h) => h.trades.map((trade) => ({ h, trade, start: startOf(trade) })));
+  const trades = held.flatMap((h) => evened(h).map((trade) => ({ h, trade, start: startOf(trade) })));
   if (!trades.length) return null;
 
   const first = Math.min(...trades.filter(({ trade }) => trade.units > 0).map(({ start }) => start));

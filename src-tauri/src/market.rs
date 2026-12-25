@@ -61,6 +61,16 @@ pub struct Close {
 }
 
 #[derive(Debug, PartialEq, Serialize)]
+pub struct Events {
+    /// Seconds to add to a time for the clock where it trades.
+    offset: i64,
+    /// Time in Unix seconds, and the amount for each share.
+    dividends: Vec<(i64, f64)>,
+    /// Time in Unix seconds, and how many shares came from how many.
+    splits: Vec<(i64, f64, f64)>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
 pub struct Match {
     symbol: String,
     name: String,
@@ -109,6 +119,15 @@ pub fn close(symbol: &str, until: i64) -> Result<Close, String> {
     let found = parse_quote(&get(&url, &params)?)?;
     let (_, price) = found.points.into_iter().rfind(|(at, _)| *at < until).ok_or(NOT_FOUND)?;
     Ok(Close { currency: found.currency, price })
+}
+
+/// Every dividend and split in the last 10 years, always the same span.
+pub fn events(symbol: &str) -> Result<Events, String> {
+    if !is_symbol(symbol) {
+        return Err(NOT_FOUND.into());
+    }
+    let url = format!("{HOST}/v8/finance/chart/{}", encode(symbol));
+    parse_events(&get(&url, &[("range", "10y"), ("interval", "3mo"), ("events", "div,splits")])?)
 }
 
 pub fn search(query: &str) -> Result<Vec<Match>, String> {
@@ -182,6 +201,20 @@ fn parse_quote(body: &Value) -> Result<Quote, String> {
     })
 }
 
+fn parse_events(body: &Value) -> Result<Events, String> {
+    let result = &body["chart"]["result"][0];
+    let offset = result["meta"]["gmtoffset"].as_i64().ok_or(NOT_FOUND)?;
+    let list = |name: &str| result["events"][name].as_object().into_iter().flat_map(|found| found.values());
+    let positive = |value: &Value| value.as_f64().filter(|n| *n > 0.0);
+    let mut dividends: Vec<_> = list("dividends").filter_map(|d| Some((d["date"].as_i64()?, positive(&d["amount"])?))).collect();
+    let mut splits: Vec<_> = list("splits")
+        .filter_map(|s| Some((s["date"].as_i64()?, positive(&s["numerator"])?, positive(&s["denominator"])?)))
+        .collect();
+    dividends.sort_by_key(|d| d.0);
+    splits.sort_by_key(|s| s.0);
+    Ok(Events { offset, dividends, splits })
+}
+
 fn parse_matches(body: &Value) -> Vec<Match> {
     let quotes = body["quotes"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     quotes
@@ -221,6 +254,21 @@ mod tests {
         assert_eq!(q.points, vec![(100, 12.1), (300, 12.5)]);
         assert_eq!((q.price, q.previous, q.at), (12.5, Some(12.0), 300));
         assert!(parse_quote(&json!({"chart": {"result": null}})).is_err());
+    }
+
+    #[test]
+    fn reads_dividends_and_splits_in_order() {
+        let body = json!({"chart": {"result": [{
+            "meta": {"gmtoffset": 36000},
+            "events": {
+                "dividends": {"20": {"amount": 0.5, "date": 20}, "10": {"amount": 0.4, "date": 10}, "30": {"date": 30}},
+                "splits": {"15": {"date": 15, "numerator": 10.0, "denominator": 1.0}, "16": {"date": 16, "numerator": 0.0, "denominator": 1.0}}
+            }
+        }]}});
+        let found = parse_events(&body).unwrap();
+        assert_eq!(found, Events { offset: 36000, dividends: vec![(10, 0.4), (20, 0.5)], splits: vec![(15, 10.0, 1.0)] });
+        let none = parse_events(&json!({"chart": {"result": [{"meta": {"gmtoffset": 0}}]}})).unwrap();
+        assert!(none.dividends.is_empty() && none.splits.is_empty());
     }
 
     #[test]
@@ -266,6 +314,8 @@ mod tests {
         let old = close("CBA.AX", 1_578_009_600).unwrap(); // the end of 2 January 2020
         assert!((old.price - 79.88).abs() < 1.0 || (old.price - 80.31).abs() < 1.0);
         println!("{old:?} {:?}", close("USDAUD=X", 1_578_009_600));
+        assert!(events("CBA.AX").unwrap().dividends.len() > 10);
+        assert!(events("NVDA").unwrap().splits.iter().any(|s| (s.1, s.2) == (10.0, 1.0)));
         println!("{:?}", search("vanguard australian shares").unwrap());
         assert_eq!(quote("NOPE123.AX", Range::Day), Err(NOT_FOUND.into()));
     }

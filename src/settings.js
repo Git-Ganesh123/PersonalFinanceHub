@@ -6,6 +6,8 @@ import { $, el, icons } from "./dom.js";
 import { now, commit } from "./app.js";
 import { showSheet, sheetError } from "./sheets.js";
 import { guide } from "./guide.js";
+import { backupSheet, openBackup } from "./backup.js";
+import { formatDay } from "./format.js";
 
 const DENIED = "Notifications are off for Finance Hub. Turn them on in "
   + (store.onWindows ? "Windows Settings, under System, then Notifications" : "System Settings, under Notifications") + ", then try again.";
@@ -60,9 +62,16 @@ export function settingsSheet() {
         el("span", { class: "choice small" }, size, icons.chevron())),
       toggle("Term deposits ending", "A week before, and on the day.", "deposits"),
       toggle("Savings top-ups", "On the days you set for each account.", "savings"),
+      toggle("Savings bonus rates", "Five days before the month ends, if you haven’t earned it.", "bonus"),
       el("p", { class: "note" }, store.onWindows
         ? "To watch prices, Finance Hub keeps running by the clock when you close its window. Quit it there and those alerts stop. The other reminders arrive at 9 am if the computer is on."
         : "To watch prices, Finance Hub keeps running when you close its window. Quit it and those alerts stop. The other reminders still arrive.")) : null,
+    store.canSave ? el("section", { class: "backup" },
+      el("h3", {}, "Backup"),
+      el("p", { class: "note" }, now().backedUp ? `Last backed up ${formatDay(now().backedUp)}.` : "If this computer is lost, a backup is the only way to get your numbers back."),
+      el("div", { class: "pair" },
+        el("button", { class: "secondary", type: "button", onclick: backupSheet }, "Back up"),
+        el("button", { class: "secondary", type: "button", onclick: () => openBackup() }, "Open a backup"))) : null,
     el("div", { class: "rows" },
       el("button", { class: "secondary", type: "button", onclick: () => guide() }, "How to use Finance Hub"),
       store.native ? check : null),

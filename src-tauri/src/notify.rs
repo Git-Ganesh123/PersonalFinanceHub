@@ -30,10 +30,11 @@ pub struct Answer {
 
 /// The buttons for each kind of notification: its name, its label, and whether it brings the app forward.
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
-const KINDS: [(&str, &[(&str, &str, bool)]); 4] = [
+const KINDS: [(&str, &[(&str, &str, bool)]); 5] = [
     ("topup", &[("yes", "Yes", false), ("no", "No", false), ("skip", "Skip this one", false)]),
     ("topup-open", &[("yes", "Yes", true), ("no", "No", false), ("skip", "Skip this one", false)]),
     ("deposit", &[("open", "Show", true), ("ok", "OK", false)]),
+    ("bonus", &[("yes", "Done", false), ("open", "Show", true)]),
     ("move", &[("open", "Show graph", true), ("ok", "OK", false)]),
 ];
 

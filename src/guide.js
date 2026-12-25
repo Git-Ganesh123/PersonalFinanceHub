@@ -58,7 +58,7 @@ const STEPS = [
   },
   {
     title: "Keep it up to date",
-    text: "Prices update themselves. For savings, type the new balance or choose a transaction file from your bank, which never leaves this computer. Reminders are in Settings.",
+    text: "Prices update themselves. For savings, type the new balance or choose a transaction file from your bank, which never leaves this computer. Reminders and backups are in Settings.",
     draw(art) {
       const cells = [line("Balance", "$1,150"), line("Balance", "$1,250", "up")];
       art.append(...cells);
