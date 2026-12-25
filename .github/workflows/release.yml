@@ -24,14 +24,18 @@ on:
         type: boolean
         default: true
 
-concurrency: release
+concurrency: release-test
 
 permissions:
   contents: write
 
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -102,7 +106,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Finance-Hub
+          name: Finance-Hub-${{ matrix.os }}
           path: out
 
       - name: Publish
