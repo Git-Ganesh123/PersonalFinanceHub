@@ -7,7 +7,8 @@ export const VERSION = 3;
 export const EMPTY = {
   version: VERSION, hidden: false, theme: null, holdings: [], savings: [], deposits: [],
   watch: [], goal: null, // shares you follow but don't own, and a total to aim for in cents
-  // The total at the end of each day the app was open, as { "YYYY-MM-DD": cents }, and which line the graph shows.
+  // The total at the end of each day the app was open, as { "YYYY-MM-DD": cents }, and what the graph shows:
+  // "shares" for shares and ETFs together, "share", "etf" or "all".
   past: {}, graph: "shares",
   // `moves` is the percent that counts as a big one, or false. `told` is the day of each ticker's last alert.
   alerts: { moves: false, deposits: false, savings: false, bonus: false }, told: {},

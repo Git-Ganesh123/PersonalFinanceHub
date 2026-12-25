@@ -29,9 +29,9 @@ A private app for Mac and Windows, with no account and no login.
 ## What it does
 
 - **One total.** Open the app and there it is. Click Shares, ETFs, Savings or Term deposits to see what's inside.
-- **Your portfolio over time.** A graph under the total marks each purchase and leaves money you put in out of the gain. The app also keeps one total a day, so you can switch to a graph of everything.
+- **Your portfolio over time.** A graph under the total shows your shares and ETFs, together or apart. It marks each purchase and leaves money you put in out of the gain. The app also keeps one total a day, so you can switch to a graph of everything.
 - **Today's movers, a watchlist and a goal.** See what moved most, follow shares before you buy them, and watch the total fill up towards the amount you're aiming for.
-- **Live prices and graphs.** Pick a company by name and its price keeps itself up to date. Graphs cover a day, a week, a month, a year, 5 years or any length you choose.
+- **Live prices and graphs.** Pick a company by name and its price keeps itself up to date, or press refresh to check right now. Graphs cover a day, a week, a month, a year, 5 years or any length you choose.
 - **Term deposit predictions.** Slide to any day before maturity to see what the deposit will have grown to.
 - **Dividends and share splits.** The app asks “Did you get this dividend?” and adds it to your gain when you say yes. When a company splits its shares, your count follows.
 - **A comparison with your own savings.** Once you’ve held something for 30 days, see what the same money would have made in your best savings account.

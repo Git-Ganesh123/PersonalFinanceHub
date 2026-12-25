@@ -41,6 +41,7 @@
   --hover: light-dark(oklch(0.45 0.04 262 / 0.07), oklch(1 0 0 / 0.05));
   --press: light-dark(oklch(0.45 0.04 262 / 0.17), oklch(1 0 0 / 0.14));
   --line: light-dark(oklch(0.45 0.04 262 / 0.13), oklch(1 0 0 / 0.1));
+  --frame: light-dark(oklch(0.45 0.04 262 / 0.3), oklch(1 0 0 / 0.24));
   --field-edge: light-dark(oklch(0.58 0.03 262), oklch(0.6 0.02 262));
   --sheen: light-dark(oklch(1 0 0 / 0.9), oklch(1 0 0 / 0.14));
   --shade: light-dark(oklch(0.35 0.06 262 / 0.1), oklch(0.08 0.02 262 / 0.35));
@@ -121,6 +122,8 @@ path:not([fill]) { fill: none; }
   transition: transform 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
 }
 .icon svg { width: 20px; height: 20px; }
+.busy svg { animation: turn 700ms linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
 
 main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block-end: var(--dock); }
 #hub { padding: 16px var(--edge) var(--dock); container-type: inline-size; }
@@ -223,12 +226,14 @@ h2:has([aria-expanded="true"]) + .fold > .fold-inner { opacity: 1; visibility: v
 /* The graph over time, and the bar that shows both the split and the goal */
 .over-time { margin-top: 14px; }
 .reading { display: flex; justify-content: space-between; gap: 12px; }
-.which { min-width: 0; }
-.which .choice select { width: auto; min-height: 0; padding: 0 18px 0 0; border: 0; border-radius: 6px; background: none; color: inherit; font-size: inherit; }
-.which .choice [data-shows="all"] { width: 6.4em; } /* a select is as wide as its longest choice */
-.which .choice > svg { inset: calc(50% - 5px) 3px auto auto; width: 11px; height: 11px; }
+.over-time h2 { font-size: 0.9375rem; font-weight: 500; }
+.over-time .choice { display: inline-grid; }
+.over-time .choice > span { visibility: hidden; padding-inline-end: 18px; white-space: nowrap; }
+.over-time .choice > :is(span, select) { grid-area: 1 / 1; }
+.over-time .choice select { width: 0; min-width: 100%; min-height: 0; padding: 0 18px 0 0; font-weight: inherit; border: 0; border-radius: 6px; background: none; color: inherit; font-size: inherit; }
+.over-time .choice > svg { inset: calc(50% - 5px) 3px auto auto; width: 11px; height: 11px; }
 .chart.plain { --tone: var(--focus); }
-.over-time .plot { height: 110px; margin: 6px 0 10px; }
+.over-time .plot { height: 110px; margin: 8px 0 10px; }
 .chart .before { stroke: var(--quiet); stroke-width: 1.5; opacity: 0.45; }
 .mix { margin-top: 18px; }
 .mix ul { display: none; }
@@ -453,13 +458,12 @@ h3:focus { outline: none; }
 /* Graph and prediction */
 .price { font: 700 1.875rem/1.3 var(--display); letter-spacing: -0.05em; }
 .graph > .note { min-height: 1.4em; }
-.plot { overflow-x: clip; height: 160px; margin: 12px -20px; transition: opacity 150ms ease-out; }
+.plot { height: 160px; margin: 14px 0; transition: opacity 150ms ease-out; }
 .waiting { opacity: 0.35; }
 .plot-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; }
-.chart { position: relative; height: 100%; --tone: var(--up); }
+.chart { position: relative; height: 100%; border: 1px solid var(--frame); border-radius: 14px; --tone: var(--up); }
 .chart.down { --tone: var(--down); }
-.chart:focus-visible { outline-offset: -4px; border-radius: 12px; }
-.chart svg { display: block; width: 100%; height: 100%; }
+.chart svg { display: block; width: 100%; height: 100%; border-radius: 13px; }
 .chart path, .chart line { vector-effect: non-scaling-stroke; }
 .chart .line { stroke: var(--tone); stroke-width: 2; }
 .chart .area { stroke: none; }
@@ -505,6 +509,7 @@ input[type="range"]::-webkit-slider-thumb {
   .primary:hover:not(:active) { opacity: 0.9; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .busy svg { animation: none; opacity: 0.4; }
   .fold, .thumb, .cell-head svg:not(.seal), .toggle > input::before, .dots span { transition: none; }
   dialog, .toast, .icon:active, .primary:active, .secondary:active, .add:active, .add-cell:active { transform: none !important; }
 }
@@ -580,7 +585,7 @@ input[type="range"]::-webkit-slider-thumb {
   dialog[open] { transform: none; }
   @starting-style { dialog:not(.center)[open] { transform: translateX(60%); } dialog.center[open] { transform: scale(0.98); } }
   body:has(dialog[open]) :is(#hub, .dock) { filter: blur(3px); }
-  .plot { height: clamp(200px, 34vh, 340px); margin-inline: -28px; }
+  .plot { height: clamp(200px, 34vh, 340px); }
   .art { height: 230px; padding: 28px; }
   .toast { inset-block-end: 92px; }
 }

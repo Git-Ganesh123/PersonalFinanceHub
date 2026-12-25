@@ -312,7 +312,7 @@ function depositForm(old) {
 /* A share or ETF */
 
 const RANGES = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["five", "5Y"], ["custom", "Custom"]];
-const SPAN = { day: "today", week: "this week", month: "this month", year: "this year", five: "in 5 years" };
+const SPAN = { day: "today", week: "in the past week", month: "in the past month", year: "in the past year", five: "in the past 5 years" };
 const UNITS = { days: 1, weeks: 7, months: 30.44, years: 365.25 };
 let custom = { count: 7, unit: "years" };
 let range = "day"; // the last one chosen, kept while the app is open
@@ -536,7 +536,7 @@ function priceGraph(h) {
       number.textContent = formatPrice(value, currency);
       change.className = `note number ${tone(diff)}`;
       const when = point ? formatTime(point[0], detail) : span;
-      change.textContent = `${formatPriceChange(diff, currency)} (${formatPercent(diff / base)}) ${when}`;
+      change.replaceChildren(`${formatPriceChange(diff, currency)} (${formatPercent(diff / base)}) `, el("span", { class: "words" }, when));
     };
     read(null);
     const label = `${h.name} price ${span}: ${change.textContent}, now ${number.textContent}`;
