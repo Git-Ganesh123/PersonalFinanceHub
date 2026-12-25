@@ -201,19 +201,19 @@ let drawn = ""; // what the graph shows now, so it's only redrawn when that chan
 const pasts = new Map();
 
 /**
- * What the graph can show, as [id, words]: shares and ETFs together or apart,
- * and everything. Only what has past prices can be drawn from the start.
+ * What the graph can show, as [id, words, why not]: shares and ETFs together or
+ * apart, and everything. What it can't show yet is listed too, with the reason.
  */
 function lines() {
   const has = (kind) => state.holdings.some((h) => h.kind === kind && h.symbol && h.units);
   const [share, etf] = [has("share"), has("etf")];
   const other = state.savings.length || state.deposits.length || state.holdings.some((h) => !h.symbol && h.units);
-  const kept = Object.keys(state.past).some((day) => day < p.toDay());
+  const kept = other && Object.keys(state.past).some((day) => day < p.toDay());
   return [
     share && etf && ["shares", "your shares and ETFs"],
-    share && ["share", "your shares"],
-    etf && ["etf", "your ETFs"],
-    other && kept && ["all", "everything you own"],
+    ["share", "your shares", !share && "none yet"],
+    ["etf", "your ETFs", !etf && "none yet"],
+    ["all", "everything you own", !kept && (other ? "from tomorrow" : "add savings or a deposit")],
   ].filter(Boolean);
 }
 
@@ -223,20 +223,19 @@ $("over-time-which").append(whichWords, which, icons.chevron());
 
 /** Comes in after the rest of the page, because shares need past prices for everything you hold. */
 async function renderOverTime() {
-  const choices = lines();
+  const all = lines();
+  const choices = all.filter(([, , why]) => !why);
   $("over-time").hidden = !choices.length;
   if (!choices.length) return;
   spanMenu ??= segments($("over-time-ranges"), "Graph range",
     [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["five", "5Y"]], span, (id) => { span = id; renderOverTime(); });
   const [shows, what] = choices.find(([id]) => id === state.graph) ?? choices[0];
-  if (which.dataset.has !== choices.join()) {
-    which.dataset.has = choices.join();
-    which.replaceChildren(...choices.map(([id, words]) => el("option", { value: id }, words)));
+  if (which.dataset.has !== all.join()) {
+    which.dataset.has = all.join();
+    which.replaceChildren(...all.map(([id, words, why]) => el("option", { value: id, disabled: Boolean(why) }, why ? `${words} (${why})` : words)));
   }
   which.value = shows;
   whichWords.textContent = what;
-  $("over-time-one").textContent = choices.length < 2 ? what : "";
-  $("over-time-which").hidden = choices.length < 2;
 
   const range = span;
   const line = shows === "all" ? everything(state.past, p.totals(state).all, range) : await sharesLine(range, shows);
