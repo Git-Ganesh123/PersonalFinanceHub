@@ -1,16 +1,16 @@
 // Questions the hub asks when something can't wait for the monthly check-in: a
-// share split, a term deposit that ended or renewed at a lower rate, or a bonus
+// price that got to where you were waiting for it, a share split, a term deposit that ended or renewed at a lower rate, or a bonus
 // rate you said you hadn't earned yet. The check-in's own card is here too. Only
 // one shows at a time, and nothing shows when there's nothing to ask.
 
 import * as p from "./portfolio.js";
 import { el } from "./dom.js";
 import { field, readAll, form, NUMBER } from "./fields.js";
-import { formatMoney, formatDay, formatUnits } from "./format.js";
+import { formatMoney, formatPrice, formatDay, formatUnits } from "./format.js";
 import { dueBonus, dueCheckIn, answerBonus, monthInterest } from "./reminders.js";
 import { ruleFor } from "./rules.js";
 import { now, shown, commit, finish, unitWord } from "./app.js";
-import { showSheet, renewSheet } from "./sheets.js";
+import { showSheet, renewSheet, holdingSheet, watchSheet } from "./sheets.js";
 import { checkInCount, checkInSheet } from "./checkin.js";
 
 export const card = (key, title, note, ...answers) =>
@@ -21,7 +21,7 @@ export const card = (key, title, note, ...answers) =>
 
 /** The next question, or null. `events` has the dividends and splits for each ticker. */
 export function nextQuestion(events) {
-  return splitCard() ?? renewalCard() ?? checkInCard(events) ?? bonusCard();
+  return targetCard() ?? splitCard() ?? renewalCard() ?? checkInCard(events) ?? bonusCard();
 }
 
 function checkInCard(events) {
@@ -35,9 +35,9 @@ function renewalCard() {
   const due = p.dueRenewal(now());
   if (!due) return null;
   const { deposit: d, renewed } = due;
-  const gone = ["I took it out", () => commit((s) => p.remove(s, "deposits", d.id), `${d.bank} removed. Update the account it went to.`, (s) => p.restore(s, "deposits", d))];
+  const gone = ["I took it out", () => commit((s) => p.closeDeposit(s, d.id), `${d.bank} taken out. Update the account it went to.`, (s) => p.reopenDeposit(s, d))];
   if (renewed) {
-    const less = now().hidden ? "" : ` That’s about ${formatMoney(-p.renewalChange(d))} less by ${formatDay(d.end)}.`;
+    const less = now().hidden ? "" : ` That’s about ${formatMoney(-p.renewalChange(d), d.currency)} less by ${formatDay(d.end)}.`;
     return card(`renewal-${d.id}`, `Your ${d.bank} term deposit now pays ${d.rate}%, down from ${d.terms.at(-1).rate}%.${less}`,
       `Most banks let you move it for free until ${formatDay(p.lastMoveDay(d.start))}.`,
       ["Keep it", () => commit((s) => p.keepRenewal(s, d.id), "Kept", (s) => p.restore(s, "deposits", d))], gone);
@@ -49,6 +49,18 @@ function renewalCard() {
     ["Ask tomorrow", () => commit((s) => p.askRenewalLater(s, d.id, p.addDays(p.toDay(), 1)), "I’ll ask again tomorrow", (s) => p.restore(s, "deposits", d))]);
 }
 
+function targetCard() {
+  const item = p.toldTarget(now());
+  if (!item) return null;
+  const { id, name, price, currency, target } = item;
+  const seen = () => commit((s) => p.setTarget(s, id, null));
+  return card(`target-${id}`, `${name} reached ${formatPrice(target.price, currency)}.`, `That was on ${formatDay(target.hit)}. It’s ${formatPrice(price, currency)} now.`,
+    ["Show graph", async () => {
+      await seen();
+      (now().watch.some((w) => w.id === id) ? watchSheet : holdingSheet)(id);
+    }], ["OK", seen]);
+}
+
 function bonusCard() {
   const a = now().savings.find((one) => dueBonus(one));
   if (!a) return null;
@@ -57,7 +69,7 @@ function bonusCard() {
   const answer = (choice, message) => () =>
     commit((s) => answerBonus(s, a.id, choice), message, (s) => p.restore(s, "savings", a));
   return card(`bonus-${a.id}`, `Have you earned ${a.account}’s bonus rate? You have until ${formatDay(by)}.`,
-    `${ruleFor(a).text}${atStake && !now().hidden ? ` Up to ${formatMoney(atStake)} of interest depends on it.` : ""}`,
+    `${ruleFor(a).text}${atStake && !now().hidden ? ` Up to ${formatMoney(atStake, a.currency)} of interest depends on it.` : ""}`,
     ["Yes", answer("yes", "Done until next month")], ["Not yet", answer("no", "I’ll ask again tomorrow")], ["Skip this month", answer("skip", "Skipped until next month")]);
 }
 

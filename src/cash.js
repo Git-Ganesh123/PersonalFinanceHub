@@ -41,25 +41,29 @@ export function risksBonus(a, today) {
 
 /**
  * Every place money could come from, as { id, name, how, day, most, cost }.
- * `how` is "saving", "ended", "ends", "early" or "sale", and `day` is when the
+ * `how` is "cash", "saving", "ended", "ends", "early" or "sale", and `day` is when the
  * money would arrive.
  */
 export function sources(state, today = p.toDay()) {
   const savings = state.savings.filter((a) => a.amount > 0).map((a) => {
     const risk = risksBonus(a, today);
-    return { id: a.id, name: a.account, how: "saving", day: today, most: a.amount, risk, cost: risk ? monthInterest(a) : 0 };
+    return { id: a.id, name: a.account, how: "saving", day: today, most: p.homeValue(a, a.amount), risk, cost: risk ? p.homeValue(a, monthInterest(a)) : 0 };
   });
   const deposits = state.deposits.map((d) => {
     const place = { id: d.id, name: d.bank, cost: 0 };
-    if (p.isMatured(d, today)) return { ...place, how: "ended", day: today, most: p.depositAtMaturity(d) };
-    if (p.canStillMove(d, today)) return { ...place, how: "ended", day: today, most: d.amount };
+    const full = p.homeValue(d, p.depositAtMaturity(d));
+    if (p.isMatured(d, today)) return { ...place, how: "ended", day: today, most: full };
+    if (p.canStillMove(d, today)) return { ...place, how: "ended", day: today, most: p.homeValue(d, d.amount) };
     const day = p.addDays(today, NOTICE);
-    if (day >= d.end) return { ...place, how: "ends", day: d.end, most: p.depositAtMaturity(d) };
-    return { ...place, how: "early", day, ...leaveEarly(d, day), ends: d.end, later: p.depositAtMaturity(d) };
+    if (day >= d.end) return { ...place, how: "ends", day: d.end, most: full };
+    const { cost, most } = leaveEarly(d, day);
+    return { ...place, how: "early", day, cost: p.homeValue(d, cost), most: p.homeValue(d, most), ends: d.end, later: full };
   });
   const sales = state.holdings.filter((h) => h.units && h.price).map((h) =>
-    ({ id: h.id, name: h.name, how: "sale", day: afterSale(today), most: p.holdingValue(h), cost: 0, holding: h }));
-  return [...savings, ...deposits, ...sales].filter((s) => s.most > 0);
+    ({ id: h.id, name: h.name, how: "sale", day: h.kind === "crypto" ? p.addDays(today, 1) : afterSale(today), most: p.holdingValue(h), cost: 0, holding: h }));
+  // Super, property and the like take months to sell, if they can be, so only cash counts from there.
+  const cash = state.others.filter((o) => o.type === "cash").map((o) => ({ id: o.id, name: o.name || p.otherName(o), how: "cash", day: today, most: p.otherValue(o), cost: 0 }));
+  return [...cash, ...savings, ...deposits, ...sales].filter((s) => s.most > 0);
 }
 
 /** By a day, a deposit may simply have ended, which costs nothing. */
@@ -101,7 +105,8 @@ export function planCash(state, amount, by, { today = p.toDay(), without = new S
       if (s.how === "early") out = { take: s.most }; // it all comes out at once
       if (s.how === "sale") {
         const h = s.holding;
-        const units = Math.min(h.units, Math.ceil(left / (h.price * h.fx * 100) - 1e-9));
+        const parts = h.kind === "crypto" ? 1e6 : 1; // coins sell in small pieces
+        const units = Math.min(h.units, Math.ceil((left / (h.price * h.fx * 100)) * parts - 1e-9) / parts);
         const sale = { units, price: h.price, fx: h.fx };
         out = { units, take: p.purchaseCost(units, h.price, h.fx), gain: p.saleGain(h, sale) };
       }

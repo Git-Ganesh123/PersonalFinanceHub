@@ -3,13 +3,16 @@
 
 import { formatDay } from "./format.js";
 
-export const VERSION = 3;
+export const VERSION = 4;
 export const EMPTY = {
   version: VERSION, hidden: false, theme: null, holdings: [], savings: [], deposits: [],
+  closed: [], // term deposits you took out, kept because their interest still counts for tax
+  others: [], // anything else you own or owe, as { id, type, name, amount in cents, day }
   watch: [], goal: null, // shares you follow but don't own, and a total to aim for in cents
   // The total at the end of each day the app was open, as { "YYYY-MM-DD": cents }, and what the graph shows:
-  // "shares" for shares and ETFs together, "share", "etf" or "all".
-  past: {}, graph: "shares",
+  // "shares" for shares and ETFs together, "share", "etf", "crypto" or "all".
+  // `earlier` holds totals you typed in, from before there was an app to keep them.
+  past: {}, earlier: {}, graph: "shares",
   // `moves` is the percent that counts as a big one, or false. `told` is the day of each ticker's last alert.
   alerts: { moves: false, deposits: false, savings: false, bonus: false, checkIn: false }, told: {},
   backedUp: null, // the day of the last backup file
@@ -19,8 +22,10 @@ export const EMPTY = {
 export const KINDS = [
   { id: "share", label: "Shares", short: "Shares", add: "Add a share" },
   { id: "etf", label: "ETFs", short: "ETFs", add: "Add an ETF" },
+  { id: "crypto", label: "Crypto", short: "Crypto", add: "Add crypto" },
   { id: "saving", label: "Savings", short: "Savings", add: "Add a savings account" },
   { id: "deposit", label: "Term deposits", short: "Deposits", add: "Add a term deposit" },
+  { id: "other", label: "Other", short: "Other", add: "Add super, property or a loan" },
 ];
 
 const cents = (dollars) => Math.round(Number((dollars * 100).toPrecision(15)));
@@ -60,7 +65,7 @@ export function daysBetween(start, end) {
   return Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000);
 }
 
-/* Shares and ETFs
+/* Shares, ETFs and crypto
 
    `price` is in the currency the holding trades in, and `fx` turns that into
    yours. `cost` is already in yours. Holdings without a `symbol` have no live
@@ -116,17 +121,21 @@ const changeHolding = (state, id, change) => ({
   ...state, holdings: state.holdings.map((h) => (h.id === id ? change(h) : h)),
 });
 
+/** Kept only when there is one: brokerage in cents, already counted in `cost` or taken off `got`. */
+const feeOf = (fee) => (fee ? { fee } : {});
+
 let last = 0;
 /** The time in milliseconds, nudged so that no two trades share one. */
 const stamp = () => (last = Math.max(Date.now(), last + 1));
 
 /**
  * Buying more of something you already hold adds to it. `paid` is per unit in
- * the currency it trades in, and `paidFx` is the exchange rate when you bought.
+ * the currency it trades in, as is `fee`, and `paidFx` is the exchange rate when
+ * you bought. Brokerage is part of what a purchase cost you.
  */
 export function buy(state, purchase) {
-  const { kind, name, symbol = null, currency = null, units, paid, date = null, price = paid, fx = 1, paidFx = fx, id = newId() } = purchase;
-  const trade = { id, made: stamp(), date, units, cost: purchaseCost(units, paid, paidFx) };
+  const { kind, name, symbol = null, currency = null, units, paid, date = null, price = paid, fx = 1, paidFx = fx, fee = 0, id = newId() } = purchase;
+  const trade = { id, made: stamp(), date, units, cost: purchaseCost(units, paid, paidFx) + cents(fee * paidFx), ...feeOf(cents(fee * paidFx)) };
   const held = state.holdings.find((h) => sameHolding(h, { kind, name, symbol }));
   // An older purchase says nothing about what a holding you price yourself is worth now.
   const now = held?.units && date && !symbol ? {} : { price, fx };
@@ -139,14 +148,14 @@ export function buy(state, purchase) {
  * `price` is what each unit sold for, in the currency it trades in. A holding
  * stays in the file once it's all sold, but `itemsOf` and the totals leave it out.
  */
-export function sell(state, id, { units, price, fx = 1, date = toDay(), tradeId = newId() }) {
-  const trade = { id: tradeId, made: stamp(), date, units: -units, got: purchaseCost(units, price, fx) };
+export function sell(state, id, { units, price, fx = 1, fee = 0, date = toDay(), tradeId = newId() }) {
+  const trade = { id: tradeId, made: stamp(), date, units: -units, got: purchaseCost(units, price, fx) - cents(fee * fx), ...feeOf(cents(fee * fx)) };
   return putTrade(state, id, trade);
 }
 
 /** What a sale would make or lose, before it's saved. */
-export const saleGain = (h, { units, price, fx = 1 }) =>
-  purchaseCost(units, price, fx) - (h.cost - (units < h.units ? Math.round((h.cost * tidyUnits(h.units - units)) / h.units) : 0));
+export const saleGain = (h, { units, price, fx = 1, fee = 0 }) =>
+  purchaseCost(units, price, fx) - cents(fee * fx) - (h.cost - (units < h.units ? Math.round((h.cost * tidyUnits(h.units - units)) / h.units) : 0));
 
 export const putTrade = (state, id, trade) =>
   changeHolding(state, id, (h) => tally({ ...h, trades: [...h.trades, trade] }));
@@ -167,12 +176,12 @@ export function removeTrade(state, tradeId) {
   return { ...state, holdings };
 }
 
-/** Corrects one buy or sale. `change` holds what's different: units, cost, got or date. */
+/** Corrects one buy or sale. `change` holds what's different: units, cost, got, fee or date. */
 export const changeTrade = (state, id, tradeId, change) => changeHolding(state, id, (h) => {
   const old = h.trades.find((t) => t.id === tradeId);
   // With no ticker, what you paid also stood for the price now, unless you've changed that since.
-  const mirrored = !h.symbol && change.cost && purchaseCost(old.units, h.price) === old.cost;
-  const price = mirrored ? change.cost / (change.units ?? old.units) / 100 : h.price;
+  const mirrored = !h.symbol && change.cost && purchaseCost(old.units, h.price) === old.cost - (old.fee ?? 0);
+  const price = mirrored ? (change.cost - (change.fee ?? old.fee ?? 0)) / (change.units ?? old.units) / 100 : h.price;
   return tally({ ...h, price, trades: h.trades.map((t) => (t.id === tradeId ? { ...t, ...change } : t)) });
 });
 
@@ -197,7 +206,7 @@ export const boughtOn = (h) =>
 
 const FIRST = Date.UTC(2026, 11, 23); // the app's first day, for trades saved before the time was
 const madeAt = (trade) => Math.max(trade.made, FIRST);
-const dayOf = (trade) => trade.date ?? toDay(new Date(madeAt(trade)));
+export const dayOf = (trade) => trade.date ?? toDay(new Date(madeAt(trade)));
 
 /** How many of today's shares one from a moment has become. */
 const splitSince = (h, time) => h.trades.reduce((ratio, t) => (t.split && t.made > time ? ratio * t.split : ratio), 1);
@@ -217,7 +226,9 @@ export function applySplits(state, events) {
       && h.trades.some((t) => !t.split && madeAt(t) < at * 1000));
     if (!fresh.length) return h;
     const splits = fresh.map(({ day, at, into, from }) => ({ id: `${h.id}:split:${day}`, made: at * 1000, date: day, units: 0, split: into / from, into, from, seen: !h.units }));
-    return tally({ ...h, trades: [...h.trades, ...splits] });
+    // A price to watch for shrinks along with the price.
+    const ratio = splits.reduce((all, { split }) => all * split, 1);
+    return tally({ ...h, ...(h.target && { target: { ...h.target, price: h.target.price / ratio } }), trades: [...h.trades, ...splits] });
   }) };
 }
 
@@ -266,11 +277,61 @@ export const askDividendsLater = (state, id, day) => changeHolding(state, id, (h
 /** Dividends from what you no longer hold, which profit and loss counts because no holding shows them. */
 export const pastDividends = (state) => sum(state.holdings.filter((h) => !h.units), dividendsOf);
 
+/* A price to be told about, kept on a holding or on something you watch as
+   { price, above, hit }. `above` says which way it has to go, and `hit` is the
+   day it got there, until you've seen it. */
+
+const listOf = (state, id) => (state.watch.some((w) => w.id === id) ? "watch" : "holdings");
+const changeTracked = (state, id, change) => ({ ...state, [listOf(state, id)]: state[listOf(state, id)].map((item) => (item.id === id ? change(item) : item)) });
+
+/** `price` is in the currency it trades in, or null to stop. */
+export const setTarget = (state, id, price) =>
+  changeTracked(state, id, (item) => ({ ...item, target: price === null ? null : { price, above: price >= item.price, hit: null } }));
+
+const tracked = (state) => [...state.holdings.filter((h) => h.symbol && h.units), ...state.watch].filter((item) => item.target);
+/** Whether any price is still being waited for. */
+export const awaiting = (state) => tracked(state).some(({ target }) => !target.hit);
+/** What has just reached its price. */
+export const reached = (state) =>
+  tracked(state).filter(({ price, target }) => !target.hit && (target.above ? price >= target.price : price <= target.price));
+export const markReached = (state, ids, today = toDay()) =>
+  ids.reduce((s, id) => changeTracked(s, id, (item) => ({ ...item, target: { ...item.target, hit: today } })), state);
+/** The first one you haven't seen yet, or null. */
+export const toldTarget = (state) => tracked(state).find(({ target }) => target.hit) ?? null;
+
+/* Return a year */
+
+/**
+ * The yearly rate that turns what you put in, when you did, into what came back
+ * and what's left. Null without a full year of dated trades to go on.
+ */
+export function yearlyReturn(h, today = toDay()) {
+  const trades = h.trades.filter((t) => !t.split);
+  if (!h.units || trades.some((t) => !t.date || (t.units < 0 && t.got === undefined))) return null;
+  const since = boughtOn(h);
+  if (!since || daysBetween(since, today) < 365) return null;
+  const flows = [
+    ...trades.map((t) => [t.date, t.units > 0 ? -t.cost : t.got]),
+    ...Object.entries(h.dividends ?? {}),
+    [today, holdingValue(h)],
+  ].map(([day, amount]) => [daysBetween(day, today) / 365, amount]);
+  // What it would all have grown to by today falls as the rate rises, once the money going in outweighs the rest.
+  const left = (rate) => sum(flows, ([years, amount]) => amount * (1 + rate) ** years);
+  let [low, high] = [-0.99, 10];
+  if (left(low) < 0 || left(high) > 0) return null;
+  for (let i = 0; i < 60; i++) {
+    const middle = (low + high) / 2;
+    if (left(middle) > 0) low = middle;
+    else high = middle;
+  }
+  return low;
+}
+
 /* The same money in savings */
 
 /** What your best paying savings account would have made, or null when there's no fair comparison. */
 export function inSavings(state, h, today = toDay()) {
-  const account = state.savings.filter((a) => a.rate).sort((a, b) => b.rate - a.rate)[0];
+  const account = state.savings.filter((a) => a.rate && !a.currency).sort((a, b) => b.rate - a.rate)[0];
   const buys = h.trades.filter((t) => !t.split);
   if (!account || buys.some((t) => t.units < 0) || buys.every((t) => daysBetween(dayOf(t), today) < 30)) return null;
   const grown = (t) => t.cost * ((1 + account.rate / 1200) ** (daysBetween(dayOf(t), today) / 30.4375) - 1);
@@ -326,9 +387,25 @@ export function movers(state, count = 3, today = toDay()) {
 
 export const setPrice = (state, id, price) => changeHolding(state, id, (h) => ({ ...h, price }));
 
+/* Money in other currencies
+
+   Savings, deposits and anything else can carry a `currency`, and the `fx` that
+   turns it into yours. Their amounts stay in their own. */
+
+/** Some of an item's money, in your currency. */
+export const homeValue = (item, amount) => (item.currency ? Math.round(amount * item.fx) : amount);
+/** What to keep for a chosen currency: nothing for your own. */
+const inCurrency = ({ currency = null, fx = null }) => (currency ? { currency, fx } : {});
+const MONEY = ["savings", "deposits", "others"];
+export const currenciesOf = (state) => [...new Set(MONEY.flatMap((list) => state[list].map((item) => item.currency)).filter(Boolean))];
+/** Applies fresh rates: a Map from currency to what one of it is worth in yours. */
+export const applyRates = (state, rates) => ({
+  ...state, ...Object.fromEntries(MONEY.map((list) => [list, state[list].map((item) => (rates.has(item.currency) ? { ...item, fx: rates.get(item.currency) } : item))])),
+});
+
 /* Term deposits */
 
-export function openDeposit(state, { bank, amount, rate, months, start, id = newId() }) {
+export function openDeposit(state, { bank, amount, rate, months, start, id = newId(), ...money }) {
   const deposit = {
     id,
     bank: bank.trim(),
@@ -336,13 +413,14 @@ export function openDeposit(state, { bank, amount, rate, months, start, id = new
     rate,
     start,
     end: addMonths(start, months),
+    ...inCurrency(money),
   };
   return { ...state, deposits: [...state.deposits, deposit] };
 }
 
 /** Corrects a deposit, given the same things as opening one. */
 export const changeDeposit = (state, id, deposit) =>
-  changeDepositBy(state, id, openDeposit(EMPTY, { ...deposit, id }).deposits[0]);
+  ({ ...state, deposits: state.deposits.map((d) => (d.id === id ? { ...openDeposit(EMPTY, { ...deposit, id }).deposits[0], ...(d.terms ? { terms: d.terms } : {}) } : d)) });
 
 /** Terms are whole months, but only their last day is kept. */
 export function monthsOf(d) {
@@ -389,6 +467,24 @@ export function renewDeposit(state, id, { amount, rate, months }) {
   }) };
 }
 
+const lastTerm = ({ terms, askAgain, kept, ...d }) => ({ ...d, ...terms.at(-1), ...(terms.length > 1 ? { terms: terms.slice(0, -1) } : {}) });
+/** Goes back to the term before, for a renewal that was recorded by mistake. */
+export const undoRenewal = (state, id) => ({ ...state, deposits: state.deposits.map((d) => (d.id === id && d.terms?.length ? lastTerm(d) : d)) });
+
+/** Takes a deposit out of the total but keeps its interest. One moved just after it renewed never earned that new term's. */
+export function closeDeposit(state, id, today = toDay()) {
+  const d = state.deposits.find((item) => item.id === id);
+  const closed = !isMatured(d, today) && d.terms?.length ? lastTerm(d) : d;
+  return { ...state, deposits: state.deposits.filter((item) => item !== d), closed: [...state.closed, closed] };
+}
+/** Puts back one you took out, so it can be corrected or deleted like any other. */
+export function reopenDeposit(state, deposit) {
+  return { ...restore(state, "deposits", deposit), closed: state.closed.filter(({ id }) => id !== deposit.id) };
+}
+/** Every term that has run to its end, whether the deposit went on or was taken out. */
+export const endedTerms = (state, today = toDay()) => [...state.deposits, ...state.closed].flatMap((d) =>
+  [...(d.terms ?? []).map((term) => ({ ...d, ...term })), ...(isMatured(d, today) ? [d] : [])]);
+
 /** What the new rate changes over the term, in cents, against the rate before. Below zero is a loss. */
 export function renewalChange(d) {
   const before = d.terms?.at(-1);
@@ -409,15 +505,17 @@ export function dueRenewal(state, today = toDay()) {
 
 /* Savings accounts */
 
-export function openSaving(state, { bank, account, amount, rate = null, day = toDay(), id = newId() }) {
-  const saving = { id, bank: bank.trim(), account: account.trim(), rate, amount: cents(amount), day };
+export function openSaving(state, { bank, account, amount, rate = null, day = toDay(), id = newId(), ...money }) {
+  const saving = { id, bank: bank.trim(), account: account.trim(), rate, amount: cents(amount), day, ...inCurrency(money) };
   return { ...state, savings: [...state.savings, saving] };
 }
 
+const withoutCurrency = ({ currency, fx, ...item }) => item;
+
 /** Corrects an account. The day of its balance changes only when the balance does. */
-export function changeSaving(state, id, { bank, account, amount, rate, day = toDay() }) {
+export function changeSaving(state, id, { bank, account, amount, rate, day = toDay(), ...money }) {
   return { ...state, savings: state.savings.map((s) => (s.id !== id ? s
-    : { ...s, bank: bank.trim(), account: account.trim(), rate, amount: cents(amount), day: cents(amount) === s.amount ? s.day : day })) };
+    : { ...withoutCurrency(s), ...inCurrency(money), bank: bank.trim(), account: account.trim(), rate, amount: cents(amount), day: cents(amount) === s.amount ? s.day : day })) };
 }
 
 /** `amount` is in dollars and `day` is when the balance was right. */
@@ -429,7 +527,38 @@ export function setBalance(state, id, amount, day = toDay()) {
 export const setTopUp = (state, id, topUp) =>
   ({ ...state, savings: state.savings.map((s) => (s.id === id ? { ...s, topUp } : s)) });
 
-/* Everything you add leaves and comes back the same way. `list` is "holdings", "savings", "deposits" or "watch". */
+/* Anything else you own, and what you owe */
+
+/** Each type as [id, name, whether it's owed]. */
+export const OTHERS = [
+  ["super", "Super"], ["property", "Property"], ["cash", "Cash"], ["vehicle", "Car or vehicle"], ["valuable", "Gold or valuables"], ["else", "Something else"],
+  ["mortgage", "Home loan", true], ["student", "Student loan", true], ["card", "Credit card", true], ["loan", "Another loan", true],
+];
+const otherType = (type) => OTHERS.find(([id]) => id === type) ?? ["else", "Something else"];
+export const otherName = ({ type }) => otherType(type)[1];
+export const isOwed = ({ type }) => Boolean(otherType(type)[2]);
+/** What it adds to your total in your currency, which is below zero for something you owe. */
+export const otherValue = (item) => homeValue(item, isOwed(item) ? -item.amount : item.amount);
+
+/** `amount` is in dollars, and above zero for loans too. */
+export function openOther(state, { type, name, amount, day = toDay(), id = newId(), ...money }) {
+  return { ...state, others: [...state.others, { id, type, name: name.trim(), amount: cents(amount), day, ...inCurrency(money) }] };
+}
+
+/** `amount` is in dollars, and right today even if it hasn't changed. */
+export const setOther = (state, id, amount, day = toDay()) =>
+  ({ ...state, others: state.others.map((item) => (item.id === id ? { ...item, amount: cents(amount), day } : item)) });
+
+/** Corrects one. The day of its amount changes only when the amount does. */
+export const changeOther = (state, id, { type, name, amount, day = toDay(), ...money }) => ({
+  ...state, others: state.others.map((item) => {
+    if (item.id !== id) return item;
+    const next = cents(amount);
+    return { ...withoutCurrency(item), ...inCurrency(money), type, name: name.trim(), amount: next, day: next === item.amount ? item.day : day };
+  }),
+});
+
+/* Everything you add leaves and comes back the same way. `list` is "holdings", "savings", "deposits", "others" or "watch". */
 
 export const remove = (state, list, id) => ({ ...state, [list]: state[list].filter((item) => item.id !== id) });
 /** Puts an item back as it was: in its place if it's still there, or else at the end. */
@@ -446,9 +575,19 @@ export function keepTotal(state, today = toDay()) {
   return { ...state, past: { ...state.past, [today]: all } };
 }
 
+/** Totals typed in by hand, for days before the app kept its own. */
+export const setEarlier = (state, day, amount) => ({ ...state, earlier: { ...state.earlier, [day]: amount } });
+export function removeEarlier(state, day) {
+  const { [day]: gone, ...earlier } = state.earlier;
+  return { ...state, earlier };
+}
+/** Every day's total there is, with the app's own winning over one you typed. */
+export const pastTotals = (state) => ({ ...state.earlier, ...state.past });
+
 export function itemsOf(state, kind) {
   if (kind === "deposit") return state.deposits;
   if (kind === "saving") return state.savings;
+  if (kind === "other") return state.others;
   return state.holdings.filter((h) => h.kind === kind && h.units > 0);
 }
 
@@ -456,8 +595,10 @@ export function totals(state, today = toDay()) {
   const result = {
     share: sum(itemsOf(state, "share"), holdingValue),
     etf: sum(itemsOf(state, "etf"), holdingValue),
-    saving: sum(state.savings, (s) => s.amount),
-    deposit: sum(state.deposits, (d) => depositValue(d, today)),
+    crypto: sum(itemsOf(state, "crypto"), holdingValue),
+    saving: sum(state.savings, (s) => homeValue(s, s.amount)),
+    deposit: sum(state.deposits, (d) => homeValue(d, depositValue(d, today))),
+    other: sum(state.others, otherValue),
   };
-  return { ...result, all: result.share + result.etf + result.saving + result.deposit };
+  return { ...result, all: sum(Object.values(result), (n) => n) };
 }

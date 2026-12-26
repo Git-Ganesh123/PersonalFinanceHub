@@ -84,3 +84,27 @@ test("the check-in opens in the last week and waits until it's done", () => {
   const told = plan({ ...done, alerts: { ...p.EMPTY.alerts, checkIn: true } }, new Date(2027, 0, 27));
   assert.deepEqual(told.map((r) => [r.month, r.day]), [[2, 22], [3, 25]]);
 });
+
+test("cash and coins count, super doesn't, and other currencies are converted", () => {
+  const s = { ...p.EMPTY,
+    others: [{ id: "c", type: "cash", name: "", amount: 10_000, day: today }, { id: "u", type: "super", name: "", amount: 9_000_000, day: today }],
+    savings: [{ ...saver, currency: "USD", fx: 1.5 }],
+    holdings: [{ ...share, id: "x", kind: "crypto", units: 0.5, price: 100_000, cost: 100 }] };
+  const found = planCash(s, 185_000, "2027-03-11", { today });
+  assert.deepEqual(takes(found), { c: 10_000, s: 75_000, x: 100_000 });
+  assert.equal(found.rows.find((r) => r.id === "x").units, 0.01);
+});
+
+test("interest still counts for the year after a deposit renews or is taken out", async () => {
+  const { yearSummary } = await import("../src/year.js");
+  const day = "2027-07-04";
+  const first = { ...deposit, end: "2027-07-02" };
+  const interest = p.depositInterest(first);
+  const renewed = p.renewDeposit({ ...p.EMPTY, deposits: [first] }, "d", { amount: 10_000, rate: 3, months: 6 });
+  assert.equal(yearSummary(renewed, 2028, day).earned, interest);
+  assert.deepEqual(p.undoRenewal(renewed, "d").deposits, [first]);
+  const gone = p.closeDeposit(renewed, "d", day);
+  assert.deepEqual([gone.deposits, gone.closed, p.totals(gone, day).all], [[], [first], 0]);
+  assert.equal(yearSummary(gone, 2028, "2029-01-01").earned, interest, "the term it left never pays");
+  assert.deepEqual(p.reopenDeposit(gone, renewed.deposits[0]), renewed);
+});

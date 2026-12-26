@@ -12,9 +12,10 @@ import { openBackup } from "./backup.js";
 import { checkInSheet } from "./checkin.js";
 import { needSheet } from "./need.js";
 import { CURRENCY } from "./config.js";
-import { timeline, everything } from "./timeline.js";
+import { timeline, everything, sinceFirst } from "./timeline.js";
+import { yearSheet } from "./files.js";
 import { guide, guideOnce } from "./guide.js";
-import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, watchSheet, addWatchSheet, goalSheet, sheetError } from "./sheets.js";
+import { addSheet, holdingSheet, savingSheet, depositSheet, saleSheet, otherSheet, watchSheet, addWatchSheet, goalSheet, sheetError } from "./sheets.js";
 
 const REFRESH = 5 * 60_000;
 const HIDDEN = "•••••";
@@ -100,7 +101,7 @@ function render() {
   setIcon($("theme"), dark ? icons.sun() : icons.moon(), dark ? "Use light mode" : "Use dark mode");
 
   $("need").hidden = !kinds.length;
-  $("refresh").hidden = !tickers().length;
+  $("refresh").hidden = !tickers().length && !p.currenciesOf(state).length;
   renderOverTime();
   renderMix(kinds, totals);
 
@@ -184,7 +185,7 @@ function watchCell() {
   if (!state.watch.length) {
     return el("section", { class: "cell invite", "data-move": "watch" },
       el("h2", {}, "Watchlist"),
-      el("p", { class: "note" }, "Follow a share or ETF before you buy it."),
+      el("p", { class: "note" }, "Follow something before you buy it."),
       el("button", { class: "secondary", type: "button", "data-focus": "watch", onclick: addWatchSheet }, "Watch one"));
   }
   const rows = state.watch.map((w) => {
@@ -197,7 +198,7 @@ function watchCell() {
 
 /* Shares and ETFs over time */
 
-const SPANS = { day: "today", week: "in the past week", month: "in the past month", year: "in the past year", five: "in the past 5 years" };
+const SPANS = { day: "today", week: "in the past week", month: "in the past month", year: "in the past year", five: "in the past 5 years", all: "since the start" };
 let span = "month";
 let spanMenu = null;
 let drawn = ""; // what the graph shows now, so it's only redrawn when that changes
@@ -209,14 +210,15 @@ const pasts = new Map();
  */
 function lines() {
   const has = (kind) => state.holdings.some((h) => h.kind === kind && h.symbol && h.units);
-  const [share, etf] = [has("share"), has("etf")];
-  const other = state.savings.length || state.deposits.length || state.holdings.some((h) => !h.symbol && h.units);
-  const kept = other && Object.keys(state.past).some((day) => day < p.toDay());
+  const [share, etf, coins] = [has("share"), has("etf"), has("crypto")];
+  const other = state.savings.length || state.deposits.length || state.others.length || (coins && (share || etf)) || state.holdings.some((h) => !h.symbol && h.units);
+  const kept = (other || Object.keys(state.earlier).length) && Object.keys(p.pastTotals(state)).some((day) => day < p.toDay());
   return [
     share && etf && ["shares", "your shares and ETFs"],
     ["share", "your shares", !share && "none yet"],
     ["etf", "your ETFs", !etf && "none yet"],
-    ["all", "everything you own", !kept && (other ? "from tomorrow" : "add savings or a deposit")],
+    coins && ["crypto", "your crypto"],
+    ["all", "everything you own", !kept && (other ? "from tomorrow" : "add something else")],
   ].filter(Boolean);
 }
 
@@ -231,7 +233,7 @@ async function renderOverTime() {
   $("over-time").hidden = !choices.length;
   if (!choices.length) return;
   spanMenu ??= segments($("over-time-ranges"), "Graph range",
-    [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["five", "5Y"]], span, (id) => { span = id; renderOverTime(); });
+    [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["five", "5Y"], ["all", "All"]], span, (id) => { span = id; renderOverTime(); });
   const [shows, what] = choices.find(([id]) => id === state.graph) ?? choices[0];
   if (which.dataset.has !== all.join()) {
     which.dataset.has = all.join();
@@ -241,7 +243,7 @@ async function renderOverTime() {
   whichWords.textContent = what;
 
   const range = span;
-  const line = shows === "all" ? everything(state.past, p.totals(state).all, range) : await sharesLine(range, shows);
+  const line = shows === "all" ? everything(p.pastTotals(state), p.totals(state).all, range) : await sharesLine(range, shows);
   if (range !== span || shows !== which.value || line === undefined) return;
   const next = JSON.stringify([what, range, state.hidden, line]);
   if (next === drawn) return;
@@ -255,11 +257,11 @@ async function renderOverTime() {
   const { points, from, marks, since } = line;
   // Today counts from yesterday's close, like the line under the total.
   const gain = (shows !== "all" && range === "day" && !since && p.changeToday({ ...state, holdings: ofKind(shows) })) || line.gain;
-  const when = since ? `since ${formatTime(since, "month")}` : SPANS[range];
+  const when = since ? `since ${formatTime(since, ["five", "all"].includes(range) ? range : "month")}` : SPANS[range];
   const read = (point) => {
     const early = point && point[0] < points[from][0];
     const traded = point && marks.filter(({ index }) => points[index] === point).map(({ text }) => `, ${text}`).join("");
-    const detail = shows === "all" && range !== "five" ? "month" : range;
+    const detail = shows === "all" && !["five", "all"].includes(range) ? "month" : range;
     $("over-time-name").textContent = point ? `${formatTime(point[0], detail)}${early ? ", before you bought" : traded}` : `Change ${when}`;
     // A change in everything includes money you put in, so it isn't coloured as a gain.
     $("over-time-value").className = `number ${point || state.hidden || shows === "all" ? "" : tone(gain)}`;
@@ -272,7 +274,7 @@ async function renderOverTime() {
   plot.replaceChildren(picture);
 }
 
-const ofKind = (shows) => state.holdings.filter((h) => h.symbol && (shows === "shares" || h.kind === shows));
+const ofKind = (shows) => state.holdings.filter((h) => h.symbol && (shows === "shares" ? h.kind !== "crypto" : h.kind === shows));
 
 /** Resolves to null when no prices answered, and to undefined when another line was chosen meanwhile. */
 async function sharesLine(range, shows) {
@@ -281,11 +283,12 @@ async function sharesLine(range, shows) {
   const key = `${range} ${symbols}`;
   const plot = $("over-time-plot");
   if (!pasts.has(key)) plot.classList.add("waiting");
-  if (!pasts.has(key) || Date.now() - pasts.get(key).asked > REFRESH) pasts.set(key, { asked: Date.now(), quotes: live.historyAll(symbols, range) });
+  if (!pasts.has(key) || Date.now() - pasts.get(key).asked > REFRESH) pasts.set(key, { asked: Date.now(), quotes: live.historyAll(symbols, range === "all" ? "max" : range) });
   const quotes = await pasts.get(key).quotes;
   if (range !== span || which.value !== shows) return undefined;
   plot.classList.remove("waiting");
-  const line = timeline(ofKind(shows), quotes);
+  const mine = ofKind(shows);
+  const line = timeline(mine, range === "all" ? sinceFirst(mine, quotes) : quotes);
   if (!line) pasts.delete(key); // so the next refresh asks again
   return line;
 }
@@ -299,29 +302,32 @@ function renderMix(kinds, totals) {
   const reached = goal && totals.all >= goal;
   const ask = el("button", { class: "goal", type: "button", "data-focus": "goal", onclick: goalSheet },
     goal ? ["Goal ", el("span", { class: "number" }, shown(moneyParts(goal).main)),
-      el("span", { class: "goal-far" }, state.hidden ? "" : reached ? "Reached" : `${formatShare(Math.floor((totals.all / goal) * 100) / 100)} there`)]
+      el("span", { class: "goal-far" }, state.hidden ? "" : reached ? "Reached" : `${formatShare(Math.max(Math.floor((totals.all / goal) * 100) / 100, 0))} there`)]
       : "Set a goal");
   if (state.hidden || (parts.length < 2 && !goal)) return $("mix").replaceChildren(ask);
+  // A loan can leave Other below zero. It's left out of the split, and shrinks how far the bar reaches.
+  const whole = parts.reduce((sum, { id }) => sum + totals[id], 0);
+  const far = goal && !reached ? Math.max(totals.all / goal, 0) : 1;
   const bar = parts.map(({ id }) => {
     const part = el("span", { "data-kind": id });
-    part.style.flexGrow = totals[id] / (goal && !reached ? goal : totals.all);
+    part.style.flexGrow = (totals[id] / whole) * far;
     return part;
   });
   if (goal && !reached) {
     const rest = el("span", { class: "rest" });
-    rest.style.flexGrow = 1 - totals.all / goal;
+    rest.style.flexGrow = 1 - far;
     bar.push(rest);
   }
   $("mix").replaceChildren(...[
     goal ? ask : null,
     el("div", { class: "mix-bar", "aria-hidden": "true" }, bar),
     parts.length < 2 ? null : el("ul", {}, parts.map(({ id, label }) =>
-      el("li", {}, el("span", { class: "mix-dot", "data-kind": id }), label, el("span", { class: "number" }, formatShare(totals[id] / totals.all))))),
+      el("li", {}, el("span", { class: "mix-dot", "data-kind": id }), label, el("span", { class: "number" }, formatShare(totals[id] / whole))))),
     goal ? null : ask,
   ].filter(Boolean));
 }
 
-const ROWS = { share: holdingRow, etf: holdingRow, saving: savingRow, deposit: depositRow };
+const ROWS = { share: holdingRow, etf: holdingRow, crypto: holdingRow, saving: savingRow, deposit: depositRow, other: otherRow };
 const cell = ({ id, label }, total) =>
   group(id, label, seal(id), el("span", { class: "number" }, shown(formatMoney(total))), p.itemsOf(state, id).map(ROWS[id]));
 
@@ -334,7 +340,8 @@ function salesCell(sales) {
   const both = parts.length > 1 && !state.hidden
     ? [el("p", { class: "split note number" }, parts.map((part) => el("span", {}, part)))] : [];
   return group("sales", "Profit and loss", null, el("span", { class: `number ${state.hidden ? "" : tone(net)}` }, shown(formatChange(net))),
-    [...both, ...sales.map(saleRow)]);
+    [...both, ...sales.map(saleRow),
+      el("button", { class: "item more", type: "button", "data-focus": "year", onclick: () => yearSheet() }, "See it by financial year")]);
 }
 
 function group(id, label, mark, number, rows) {
@@ -356,7 +363,7 @@ function row(item, name, value, note, side, sideTone, onclick, valueTone = "", o
     el("span", { class: "note" }, note), el("span", { class: `note number ${sideTone}` }, side));
 }
 
-export const unitWord = (h, n = h.units) => (h.kind === "share" ? "share" : "unit") + (n === 1 ? "" : "s");
+export const unitWord = (h, n = h.units) => ({ share: "share", crypto: "coin" }[h.kind] ?? "unit") + (n === 1 ? "" : "s");
 
 function holdingRow(h) {
   const gain = state.hidden ? 0 : p.holdingGain(h);
@@ -366,11 +373,16 @@ function holdingRow(h) {
 
 function depositRow(d) {
   const when = `${p.isMatured(d) ? "Matured" : "Matures"} ${formatDay(d.end)}`;
-  return row(d, d.bank, formatMoney(p.depositValue(d)), when, d.rate ? `${d.rate}%` : "", "", () => depositSheet(d.id));
+  return row(d, d.bank, formatMoney(p.homeValue(d, p.depositValue(d))), when, d.rate ? `${d.rate}%` : "", "", () => depositSheet(d.id));
 }
 
 function savingRow(a) {
-  return row(a, a.bank, formatMoney(a.amount), a.account, a.rate ? `${a.rate}%` : "", "", () => savingSheet(a.id));
+  return row(a, a.bank, formatMoney(p.homeValue(a, a.amount)), a.account, a.rate ? `${a.rate}%` : "", "", () => savingSheet(a.id));
+}
+
+function otherRow(item) {
+  const type = p.otherName(item);
+  return row(item, item.name || type, formatMoney(p.otherValue(item)), item.name ? type : `Updated ${formatDay(item.day)}`, "", "", () => otherSheet(item.id));
 }
 
 function saleRow(s) {
@@ -407,11 +419,14 @@ function applyTheme() {
 
 /* Notifications */
 
+/** Whether prices are worth asking for while the window is closed. */
+const watching = () => Boolean(state.alerts.moves) || p.awaiting(state);
+
 let planned = "[]";
 /** Hands the computer the reminders to come, whenever they've changed. */
 async function remind() {
   if (!store.native) return;
-  store.stayOpen(Boolean(state.alerts.moves)).catch(() => {});
+  store.stayOpen(watching()).catch(() => {});
   const reminders = plan(state);
   const text = JSON.stringify(reminders);
   if (text === planned) return;
@@ -430,12 +445,22 @@ async function tellMoves() {
   await commit((s) => ({ ...s, told: { ...Object.fromEntries(Object.entries(s.told).filter(([, d]) => d === today)), ...told } }));
 }
 
+/** Says once that a price got to where you were waiting for it. The hub asks nothing, but keeps it in view until you've seen it. */
+async function tellTargets() {
+  const found = p.reached(state);
+  if (!found.length || !(await commit((s) => p.markReached(s, found.map(({ id }) => id))))) return;
+  if (!store.native) return;
+  for (const { id, name, currency, target } of found) {
+    await store.notify({ id: `target:${id}:${p.toDay()}`, kind: "move", title: `${name} reached ${formatPrice(target.price, currency)}`, body: "Want to see the graph?" }).catch(() => {});
+  }
+}
+
 /** One click settles a top-up, from a notification or from the hub. */
 async function settle(id, answer) {
   const before = state.savings.find((a) => a.id === id);
   if (!before?.topUp) return;
   const added = answer === "yes" && before.topUp.amount;
-  const said = added ? `${formatMoney(added)} added to ${before.account}`
+  const said = added ? `${formatMoney(added, before.currency)} added to ${before.account}`
     : { yes: "Done. Now type the new balance", no: "I’ll ask again tomorrow", skip: "Skipped until the next one" }[answer];
   await commit((s) => answerTopUp(s, id, answer), state.hidden && added ? `${before.account} updated` : said, (s) => p.restore(s, "savings", before));
   if (answer === "yes" && !added) savingSheet(id);
@@ -454,6 +479,10 @@ async function takeAnswers() {
     else if (action === "open" && kind === "bonus") savingSheet(item);
     else if (action === "yes" && kind === "bonus") await commit((s) => answerBonus(s, item, "yes", day), "Bonus done for the month");
     else if (action === "open" && kind === "move") holdingSheet(item);
+    else if (kind === "target" && [...state.holdings, ...state.watch].some((one) => one.id === item)) {
+      await commit((s) => p.setTarget(s, item, null));
+      if (action === "open") (state.watch.some((w) => w.id === item) ? watchSheet : holdingSheet)(item);
+    }
   }
 }
 window.addEventListener("answer", takeAnswers);
@@ -467,7 +496,7 @@ function questions() {
 function topUpQuestions() {
   return state.savings.filter((a) => dueTopUp(a)).map((a) =>
     el("section", { class: "cell ask", "data-move": `ask-${a.id}` },
-      el("p", {}, topUpQuestion(a.account, state.hidden ? null : a.topUp.amount)),
+      el("p", {}, topUpQuestion(a.account, state.hidden ? null : a.topUp.amount, a.currency)),
       el("div", { class: "answers" },
         el("button", { class: "primary", type: "button", onclick: () => settle(a.id, "yes") }, "Yes"),
         el("button", { class: "secondary", type: "button", onclick: () => settle(a.id, "no") }, "No"),
@@ -484,14 +513,14 @@ let refreshing = null;
 function refresh(asked = false) {
   if (refreshing) return refreshing;
   const symbols = tickers();
-  if (!symbols.length || (!asked && ((document.hidden && !state.alerts.moves) || Date.now() - refreshed < REFRESH - 1000))) return null;
+  if ((!symbols.length && !p.currenciesOf(state).length) || (!asked && ((document.hidden && !watching()) || Date.now() - refreshed < REFRESH - 1000))) return null;
   refreshing = getPrices(symbols).finally(() => { refreshing = null; });
   return refreshing;
 }
 
 async function getPrices(symbols) {
   refreshed = Date.now();
-  const quotes = await live.latestAll(symbols);
+  const [quotes, rates] = await Promise.all([live.latestAll(symbols), live.rateAll(p.currenciesOf(state))]);
   await refreshEvents(quotes);
   for (const [symbol, quote] of quotes) quotes.set(symbol, p.evenQuote(quote, events.get(symbol)?.splits));
   // Redrawing cuts off anything mid-move, so new prices wait for it.
@@ -499,12 +528,14 @@ async function getPrices(symbols) {
   await Promise.allSettled(moving.map((animation) => animation.finished));
   for (const [symbol, { points }] of quotes) if (points.length > 1) days.set(symbol, points);
   if (!quotes.size) {
-    refreshed = 0;
+    if (rates.size) await commit((s) => p.applyRates(s, rates));
+    if (symbols.length || !rates.size) refreshed = 0;
     return quotes;
   }
   pasts.clear(); // so the graph asks again too
-  if (!await commit((s) => p.applySplits(p.applyQuotes(s, quotes), events))) return null;
+  if (!await commit((s) => p.applyRates(p.applySplits(p.applyQuotes(s, quotes), events), rates))) return null;
   await tellMoves();
+  await tellTargets();
   await keepTaxPrices();
   return quotes;
 }
@@ -518,7 +549,7 @@ async function refreshNow() {
   const [quotes] = await Promise.all([refresh(true), new Promise((done) => setTimeout(done, 700))]); // long enough to see
   button.classList.remove("busy");
   if (!quotes) return; // the save failed, and said so
-  if (!quotes.size) return toast(live.explain("offline"));
+  if (!quotes.size) return toast(!wanted && refreshed ? "Exchange rates updated." : live.explain("offline"));
   const latest = formatStamp(Math.max(...[...quotes.values()].map(({ at }) => at)));
   toast(quotes.size < wanted ? `${quotes.size} of ${wanted} prices updated. The rest didn’t answer.` : `Prices updated. The latest is from ${latest}.`);
 }
@@ -532,7 +563,7 @@ async function refreshEvents(quotes) {
   };
   const fresh = eventsDay === p.toDay();
   const recent = p.addDays(p.toDay(), -120); // something just sold may still pay a dividend
-  const wanted = state.holdings.filter((h) => h.symbol && (h.units || h.trades.some((t) => t.units < 0 && t.date > recent))
+  const wanted = state.holdings.filter((h) => h.symbol && h.kind !== "crypto" && (h.units || h.trades.some((t) => t.units < 0 && t.date > recent))
     && (!fresh || !events.has(h.symbol) || jumped(h)));
   if (!wanted.length) return;
   events = new Map([...events, ...await live.eventsAll([...new Set(wanted.map((h) => h.symbol))])]);

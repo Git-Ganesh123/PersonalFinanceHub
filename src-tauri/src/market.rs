@@ -27,6 +27,7 @@ pub enum Range {
     Month,
     Year,
     Five,
+    Max,
 }
 
 impl Range {
@@ -38,6 +39,7 @@ impl Range {
             Range::Month => ("1mo", "1d"),
             Range::Year => ("1y", "1d"),
             Range::Five => ("5y", "1wk"),
+            Range::Max => ("max", "1wk"),
         }
     }
 }
@@ -223,6 +225,7 @@ fn parse_matches(body: &Value) -> Vec<Match> {
             let kind = match q["quoteType"].as_str()? {
                 "EQUITY" => "share",
                 "ETF" => "etf",
+                "CRYPTOCURRENCY" => "crypto",
                 _ => return None,
             };
             let symbol = q["symbol"].as_str().filter(|s| is_symbol(s))?;
@@ -272,16 +275,17 @@ mod tests {
     }
 
     #[test]
-    fn keeps_only_shares_and_etfs() {
+    fn keeps_only_what_can_be_held() {
         let body = json!({"quotes": [
             {"symbol": "AAA.AX", "quoteType": "EQUITY", "longname": "Triple A ", "exchDisp": "Australian"},
             {"symbol": "BBB.AX", "quoteType": "ETF", "shortname": "B Fund", "exchange": "ASX"},
             {"symbol": "CCC-USD", "quoteType": "CRYPTOCURRENCY"},
+            {"symbol": "DDD=F", "quoteType": "FUTURE"},
             {"symbol": "../etc", "quoteType": "EQUITY"}
         ]});
         let found = parse_matches(&body);
-        assert_eq!(found.len(), 2);
-        assert_eq!((found[0].name.as_str(), found[1].kind), ("Triple A", "etf"));
+        assert_eq!(found.len(), 3);
+        assert_eq!((found[0].name.as_str(), found[1].kind, found[2].kind), ("Triple A", "etf", "crypto"));
     }
 
     #[test]
@@ -298,7 +302,7 @@ mod tests {
     #[test]
     #[ignore]
     fn live_prices_answer() {
-        for range in [Range::Day, Range::Week, Range::Month, Range::Year, Range::Five] {
+        for range in [Range::Day, Range::Week, Range::Month, Range::Year, Range::Five, Range::Max] {
             let q = quote("CBA.AX", range).unwrap();
             assert_eq!(q.currency, "AUD");
             println!("{} points, {} now, {:?} before", q.points.len(), q.price, q.previous);

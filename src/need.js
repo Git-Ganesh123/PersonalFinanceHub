@@ -12,6 +12,7 @@ import { showSheet } from "./sheets.js";
 /** How soon a place pays out, and what that costs. */
 function details(s, today) {
   if (s.late) return `Not until ${formatDay(s.day)}${s.how === "early" ? ", if you ask today" : ""}`;
+  if (s.how === "cash") return "Ready now";
   if (s.how === "saving") {
     if (!s.risk) return "Usually the same day";
     return s.cost ? `Usually the same day. May lose this month’s bonus, up to ${shown(formatMoney(s.cost))}.` : "Usually the same day. May lose this month’s bonus rate.";
@@ -77,6 +78,7 @@ export function needSheet() {
   update();
   showSheet("I need money", null, [
     inputs, answer, list,
-    el("p", { class: "note" }, "Untick a place to leave it alone. These are estimates and leave out brokerage and tax, so check with your bank before you move anything. Nothing here is saved."),
+    el("p", { class: "note" }, "Untick a place to leave it alone. These are estimates and leave out brokerage and tax, so check with your bank before you move anything. Nothing here is saved."
+      + (now().others.some((o) => o.type !== "cash" && !p.isOwed(o)) ? " Super, property and valuables aren’t counted." : "")),
   ], { focus: amount.input });
 }

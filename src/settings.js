@@ -4,9 +4,10 @@ import * as p from "./portfolio.js";
 import * as store from "./store.js";
 import { $, el, icons } from "./dom.js";
 import { now, commit } from "./app.js";
-import { showSheet, sheetError } from "./sheets.js";
+import { showSheet, sheetError, earlierSheet } from "./sheets.js";
 import { guide } from "./guide.js";
 import { backupSheet, openBackup } from "./backup.js";
+import { saveEverything, yearSheet } from "./files.js";
 import { formatDay } from "./format.js";
 
 const DENIED = "Notifications are off for Finance Hub. Turn them on in "
@@ -73,6 +74,13 @@ export function settingsSheet() {
       el("div", { class: "pair" },
         el("button", { class: "secondary", type: "button", onclick: backupSheet }, "Back up"),
         el("button", { class: "secondary", type: "button", onclick: () => openBackup() }, "Open a backup"))) : null,
+    store.canSave ? el("section", { class: "backup" },
+      el("h3", {}, "Records"),
+      el("p", { class: "note" }, "See a financial year’s sales, dividends and interest, or save everything as a spreadsheet."),
+      el("div", { class: "pair" },
+        el("button", { class: "secondary", type: "button", onclick: () => yearSheet() }, "Financial year"),
+        el("button", { class: "secondary", type: "button", onclick: saveEverything }, "Save spreadsheet")),
+      el("button", { class: "secondary", type: "button", onclick: earlierSheet }, "Add earlier totals")) : null,
     el("div", { class: "rows" },
       el("button", { class: "secondary", type: "button", onclick: () => guide() }, "How to use Finance Hub"),
       store.native ? check : null),

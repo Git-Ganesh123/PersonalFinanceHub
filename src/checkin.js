@@ -32,7 +32,7 @@ function bonus(a, save) {
   const answer = (choice) => save((s) => answerBonus(s, a.id, choice));
   return {
     title: `Have you earned ${a.account}’s bonus rate?`,
-    note: `${ruleFor(a).text} You have until ${formatDay(dueBonus(a))}.${atStake && !now().hidden ? ` Up to ${formatMoney(atStake)} of interest depends on it.` : ""}`,
+    note: `${ruleFor(a).text} You have until ${formatDay(dueBonus(a))}.${atStake && !now().hidden ? ` Up to ${formatMoney(atStake, a.currency)} of interest depends on it.` : ""}`,
     answers: [["Yes", answer("yes")], ["Not yet, ask tomorrow", answer("no")], ["Skip this month", answer("skip")]],
   };
 }
@@ -51,8 +51,9 @@ function dividend({ holding: h, list, total }, save) {
 /** What only you can keep up to date, all on one screen. */
 function numbers(next) {
   const accounts = now().savings.filter((a) => a.day <= p.addDays(p.toDay(), -STALE));
+  const others = now().others.filter((o) => o.day <= p.addDays(p.toDay(), -STALE));
   const priced = now().holdings.filter((h) => !h.symbol && h.units);
-  if (!accounts.length && !priced.length) return [];
+  if (!accounts.length && !others.length && !priced.length) return [];
   const amount = (label, value) => {
     const f = field(label, (text) => {
       if (!text.trim()) return null; // left as it was
@@ -63,15 +64,20 @@ function numbers(next) {
     if (!now().hidden) f.input.value = value;
     return f;
   };
-  const balances = accounts.map((a) => [a, amount(`${a.bank}, ${a.account}`, (a.amount / 100).toFixed(2))]);
+  const dollars = (item) => (item.amount / 100).toFixed(2);
+  const unit = (item) => (item.currency ? ` (${item.currency})` : "");
+  const balances = accounts.map((a) => [a, amount(`${a.bank}, ${a.account}${unit(a)}`, dollars(a))]);
+  const worths = others.map((o) => [o, amount(`${o.name || p.otherName(o)}${p.isOwed(o) ? ", owed" : ""}${unit(o)}`, dollars(o))]);
   const prices = priced.map((h) => [h, amount(`${h.name}, price each`, String(Number(h.price.toFixed(4))))]);
-  const all = [...balances, ...prices].map(([, f]) => f);
+  const all = [...balances, ...worths, ...prices].map(([, f]) => f);
   const body = form(async () => {
     const values = readAll(...all);
     if (!values) return;
     const change = (s) => {
       balances.forEach(([a], i) => { s = p.setBalance(s, a.id, values[i] ?? a.amount / 100); });
-      prices.forEach(([h], i) => { s = values[balances.length + i] ? p.setPrice(s, h.id, values[balances.length + i]) : s; });
+      const rest = values.slice(balances.length);
+      worths.forEach(([o], i) => { s = p.setOther(s, o.id, rest[i] ?? o.amount / 100); });
+      prices.forEach(([h], i) => { s = rest[worths.length + i] ? p.setPrice(s, h.id, rest[worths.length + i]) : s; });
       return s;
     };
     if (await commit(change)) next();
