@@ -4,17 +4,18 @@ import * as p from "./portfolio.js";
 import * as live from "./live.js";
 import { CURRENCY, LOCALE } from "./config.js";
 import { $, el, icons, segments, calm } from "./dom.js";
-import { field, dayField, chooseField, companyField, readAll, form, submitRow, actionRow, facts, text, positive, NUMBER } from "./fields.js";
+import { field, dayField, feeField, selectField, withCurrency, chooseField, companyField, readAll, form, submitRow, actionRow, facts, text, positive, NUMBER } from "./fields.js";
 import { BANKS, TYPES, ALSO } from "./banks.js";
 import { ruleFor } from "./rules.js";
+import { importButton } from "./files.js";
 import { dividendsSheet, savingsNote, splitWords } from "./asks.js";
 import { readBalance } from "./statement.js";
 import { EVERY, topUpDays, topUpQuestion, bonusDone, answerBonus } from "./reminders.js";
 import { allowed } from "./settings.js";
-import { native } from "./store.js";
+import { native, allowNotifications } from "./store.js";
 import { chart } from "./chart.js";
 import { formatMoney, formatPrice, formatUnits, formatDay, formatTime, formatPercent, formatPriceChange, formatChange } from "./format.js";
-import { now, shown, finish, unitWord, tone } from "./app.js";
+import { now, shown, commit, finish, unitWord, tone } from "./app.js";
 
 const sheet = $("sheet");
 let opened = 0; // rises with each sheet, so late answers for an old one are dropped
@@ -80,9 +81,9 @@ export function resize(change) {
 
 export function addSheet(kind = "share", options = {}) {
   const body = el("div");
-  const forms = { share: () => holdingForm("share"), etf: () => holdingForm("etf"), saving: savingForm, deposit: depositForm };
+  const forms = { share: () => holdingForm("share"), etf: () => holdingForm("etf"), crypto: () => holdingForm("crypto"), saving: savingForm, deposit: depositForm, other: otherForm };
   const kinds = el("div", { class: "kinds" });
-  segments(kinds, "Type", [["share", "Share"], ["etf", "ETF"], ["saving", "Savings"], ["deposit", "Term deposit"]], kind,
+  segments(kinds, "Type", [["share", "Share"], ["etf", "ETF"], ["crypto", "Crypto"], ["saving", "Savings"], ["deposit", "Deposit"], ["other", "Other"]], kind,
     (id) => resize(() => body.replaceChildren(forms[id]())));
   body.append(forms[kind]());
   showSheet("Add an investment", null, [kinds, body], { ...options, focus: body.querySelector("input") });
@@ -104,11 +105,14 @@ function holdingForm(kind) {
     if (filled) price.input.value = "";
     filled = false;
     price.caption.textContent = "Price you paid each";
+    fee.caption.textContent = feeLabel;
     looking = picked && look();
   });
-  const units = field(kind === "share" ? "Number of shares" : "Number of units", positive("Enter a number above 0."), NUMBER);
+  const units = field(`Number of ${unitWord({ kind }, 2)}`, positive("Enter a number above 0."), NUMBER);
   const price = field("Price you paid each", positive("Enter a price above 0."), NUMBER);
   const date = dayField("Date bought (optional)", { optional: true });
+  const feeLabel = kind === "crypto" ? "Fee (optional)" : "Brokerage (optional)";
+  const fee = feeField(feeLabel);
   price.input.addEventListener("input", () => { filled = false; });
   date.input.addEventListener("change", () => {
     past = null;
@@ -119,24 +123,32 @@ function holdingForm(kind) {
   /** Finds the price now and, for an earlier day, the price and exchange rate then. */
   async function look() {
     const mine = ++asked;
-    const { symbol } = match;
+    const linked = match;
     const day = date.peek();
-    status.textContent = `${symbol} · finding the price…`;
-    let found;
+    status.textContent = `${linked.symbol} · finding the price…`;
+    let found = quote;
     try {
-      found = quote ?? await live.latest(symbol);
+      if (!found) {
+        const answer = await live.priced(linked);
+        found = answer.quote;
+        linked.symbol = answer.symbol;
+      }
     } catch (error) {
       if (mine !== asked) return;
       match = null;
       status.textContent = `${live.explain(error)} Add it anyway and keep its price up to date yourself.`;
       return;
     }
+    const { symbol } = linked;
     const then = day && day < p.toDay() ? await live.closing(symbol, day).catch(() => null) : null;
     if (mine !== asked) return;
     quote = found;
     past = then;
     const foreign = found.currency !== CURRENCY;
-    if (foreign) price.caption.textContent = `Price each (${found.currency})`;
+    if (foreign) {
+      price.caption.textContent = `Price each (${found.currency})`;
+      fee.caption.textContent = `${feeLabel.split(" ")[0]} (${found.currency})`;
+    }
     status.textContent = [
       `${symbol} · ${formatPrice(found.price, found.currency)} now`,
       then ? `, ${formatPrice(then.price, then.currency)} on ${formatDay(day)}` : "",
@@ -150,7 +162,8 @@ function holdingForm(kind) {
     update();
   }
   function update() {
-    cost.textContent = formatMoney(p.purchaseCost(units.peek() ?? 0, price.peek() ?? 0, (past ?? quote)?.fx));
+    const fx = (past ?? quote)?.fx;
+    cost.textContent = formatMoney(p.purchaseCost(units.peek() ?? 0, price.peek() ?? 0, fx) + p.purchaseCost(1, fee.peek() ?? 0, fx));
   }
 
   const node = form(async () => {
@@ -165,18 +178,46 @@ function holdingForm(kind) {
       if (mine !== opened || !node.isConnected) return; // closed or switched away: that's a cancel
       if (linked && !match) return; // the lookup failed, and the note under the name says so
     }
-    const values = readAll(name, units, price, date);
+    const values = readAll(name, units, price, date, fee);
     if (!values) return;
-    const [n, u, paid, day] = values;
+    const [n, u, paid, day, charged] = values;
     const id = crypto.randomUUID();
     const linked = match && quote ? { symbol: match.symbol, ...quote, paidFx: (past ?? quote).fx } : {};
     await finish((s) => {
-      const bought = p.buy(s, { id, kind, name: n, units: u, paid, date: day, ...linked });
+      const bought = p.buy(s, { id, kind, name: n, units: u, paid, date: day, fee: charged, ...linked });
       return linked.symbol ? p.applyQuotes(bought, new Map([[linked.symbol, quote]])) : bought;
     }, `${n} added`, (s) => p.removeTrade(s, id), kind);
-  }, name.node, el("div", { class: "pair" }, units.node, price.node), date.node, submitRow("Total", cost));
+  }, name.node, el("div", { class: "pair" }, units.node, price.node), el("div", { class: "pair" }, date.node, fee.node), submitRow("Total", cost));
   node.addEventListener("input", update);
-  return node;
+  return kind === "crypto" ? node : el("div", {}, node, importButton());
+}
+
+/** Totals from before the app, for a graph that goes back further. */
+export function earlierSheet() {
+  const days = Object.keys(now().earlier).sort().reverse();
+  const first = Object.keys(now().past).sort()[0] ?? p.toDay();
+  const date = field("Date", (value) => {
+    if (!value) throw "Enter the date.";
+    if (value >= first) throw `Choose a day before ${formatDay(first)}. The app has kept your total since then.`;
+    return value;
+  }, { type: "date", max: p.addDays(first, -1) });
+  const amount = field("Total that day", positive("Enter an amount above 0."), NUMBER);
+  const back = (earlier) => (s) => ({ ...s, earlier });
+  const node = form(async () => {
+    const values = readAll(date, amount);
+    if (values && await commit((s) => p.setEarlier(s, values[0], Math.round(values[1] * 100)), "Total added", back(now().earlier))) earlierSheet();
+  }, el("div", { class: "pair" }, date.node, amount.node), el("button", { class: "primary wide", type: "submit" }, "Add"));
+  showSheet("Earlier totals", "What everything came to, from old statements or a spreadsheet.", [node,
+    days.length ? el("div", { class: "entries apart" }, days.map((day) => entry(formatDay(day), shown(formatMoney(now().earlier[day])), "Edit", () => {
+      const f = field("Total that day", positive("Enter an amount above 0."), NUMBER);
+      fill([f, now().earlier[day] / 100]);
+      const before = now().earlier;
+      showSheet(formatDay(day), null, [form(async () => {
+        const values = readAll(f);
+        if (values) await finish((s) => p.setEarlier(s, day, Math.round(values[0] * 100)), "Total updated", back(before));
+      }, f.node, el("button", { class: "primary wide", type: "submit" }, "Save")),
+      el("button", { class: "secondary wide below", type: "button", onclick: () => finish((s) => p.removeEarlier(s, day), "Total deleted", back(before)) }, "Delete")]);
+    }))) : null].filter(Boolean));
 }
 
 /** Shows what's saved, ready to be corrected. */
@@ -205,6 +246,9 @@ function ruleNote(a) {
         (s) => p.restore(s, "savings", a)) }, `Done for ${month}`));
 }
 
+/** The currency an amount is in and its rate, or null after saying why there isn't one. */
+const moneyOf = (choice) => choice.money().catch((error) => { sheetError(String(error)); });
+
 /** Adds an account, or corrects one when it's given. */
 function savingForm(old) {
   const bank = bankField(() => account.input.focus());
@@ -215,17 +259,20 @@ function savingForm(old) {
   });
   const balance = balanceField("Balance now");
   const rate = rateField("Interest % (optional)", true);
+  const kept = withCurrency(balance, old);
   if (old) fill([bank, old.bank], [account, old.account], [balance, old.amount / 100], [rate, old.rate]);
   return form(async () => {
     const values = readAll(bank, account, balance, rate);
     if (!values) return;
     const [b, a, amount, r] = values;
+    const money = await moneyOf(kept);
+    if (!money) return;
     if (old) {
-      return finish((s) => p.changeSaving(s, old.id, { bank: b, account: a, amount, rate: r, day: balance.day() }), `${a} updated`,
+      return finish((s) => p.changeSaving(s, old.id, { bank: b, account: a, amount, rate: r, day: balance.day(), ...money }), `${a} updated`,
         (s) => p.restore(s, "savings", old), "saving");
     }
     const id = crypto.randomUUID();
-    await finish((s) => p.openSaving(s, { id, bank: b, account: a, amount, rate: r, day: balance.day() }), `${a} added`,
+    await finish((s) => p.openSaving(s, { id, bank: b, account: a, amount, rate: r, day: balance.day(), ...money }), `${a} added`,
       (s) => p.remove(s, "savings", id), "saving");
   }, bank.node, account.node, el("div", { class: "pair" }, balance.node, rate.node), balance.file,
     el("button", { class: "primary wide", type: "submit" }, old ? "Save" : "Add"));
@@ -285,31 +332,57 @@ function depositForm(old) {
     return value;
   }, { type: "date" });
   start.input.value = p.toDay();
+  const kept = withCurrency(amount, old);
   if (old) fill([bank, old.bank], [amount, old.amount / 100], [rate, old.rate], [months, p.monthsOf(old)], [start, old.start]);
-  const result = el("b", {}, formatMoney(old ? p.depositAtMaturity(old) : 0));
+  const result = el("b", {}, formatMoney(old ? p.depositAtMaturity(old) : 0, kept.current()));
 
   const node = form(async () => {
     const values = readAll(bank, amount, rate, months, start);
     if (!values) return;
     const [b, a, r, m, s] = values;
+    const money = await moneyOf(kept);
+    if (!money) return;
     if (old) {
-      return finish((all) => p.changeDeposit(all, old.id, { bank: b, amount: a, rate: r, months: m, start: s }), `${b} updated`,
+      return finish((all) => p.changeDeposit(all, old.id, { bank: b, amount: a, rate: r, months: m, start: s, ...money }), `${b} updated`,
         (all) => p.restore(all, "deposits", old), "deposit");
     }
     const id = crypto.randomUUID();
-    await finish((all) => p.openDeposit(all, { id, bank: b, amount: a, rate: r, months: m, start: s }), `${b} added`,
+    await finish((all) => p.openDeposit(all, { id, bank: b, amount: a, rate: r, months: m, start: s, ...money }), `${b} added`,
       (all) => p.remove(all, "deposits", id), "deposit");
   }, bank.node, el("div", { class: "pair" }, amount.node, rate.node),
     el("div", { class: "pair" }, months.node, start.node), submitRow("At maturity", result, old ? "Save" : "Add"));
   node.addEventListener("input", () => {
     const [a, r, m, s] = [amount, rate, months, start].map((f) => f.peek());
     const draft = { amount: a ?? 0, rate: m && s ? r ?? 0 : 0, months: m ?? 0, start: s ?? p.toDay(), bank: "" };
-    result.textContent = formatMoney(p.depositAtMaturity(p.openDeposit(p.EMPTY, draft).deposits[0]));
+    result.textContent = formatMoney(p.depositAtMaturity(p.openDeposit(p.EMPTY, draft).deposits[0]), kept.current());
   });
   return node;
 }
 
-/* A share or ETF */
+/** Adds something else you own or owe, or corrects it when it's given. */
+function otherForm(old) {
+  const type = selectField("What is it?", p.OTHERS, () => label());
+  if (old) type.input.value = old.type;
+  const name = field("Name (optional)", (value) => value.trim());
+  const amount = field("Worth now", positive("Enter an amount above 0."), NUMBER);
+  const label = () => { amount.caption.textContent = p.isOwed({ type: type.input.value }) ? "You owe now" : "Worth now"; };
+  label();
+  const kept = withCurrency(amount, old);
+  if (old) fill([name, old.name], [amount, old.amount / 100]);
+  return form(async () => {
+    const values = readAll(name, amount);
+    if (!values) return;
+    const money = await moneyOf(kept);
+    if (!money) return;
+    const item = { type: type.input.value, name: values[0], amount: values[1], ...money };
+    const title = item.name || p.otherName(item);
+    if (old) return finish((s) => p.changeOther(s, old.id, item), `${title} updated`, (s) => p.restore(s, "others", old), "other");
+    const id = crypto.randomUUID();
+    await finish((s) => p.openOther(s, { ...item, id }), `${title} added`, (s) => p.remove(s, "others", id), "other");
+  }, type.node, el("div", { class: "pair" }, name.node, amount.node), el("button", { class: "primary wide", type: "submit" }, old ? "Save" : "Add"));
+}
+
+/* A share, ETF or coin */
 
 const RANGES = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["five", "5Y"], ["custom", "Custom"]];
 const SPAN = { day: "today", week: "in the past week", month: "in the past month", year: "in the past year", five: "in the past 5 years" };
@@ -325,6 +398,7 @@ export function holdingSheet(id) {
   const word = unitWord(h, 2);
   const paid = p.dividendsOf(h);
   const taxPrice = p.taxPriceOf(h);
+  const yearly = p.yearlyReturn(h);
 
   const since = p.boughtOn(h);
   const subtitle = [h.symbol, since && `since ${formatDay(since)}`].filter(Boolean).join(" · ");
@@ -336,14 +410,38 @@ export function holdingSheet(id) {
       [word[0].toUpperCase() + word.slice(1), shown(formatUnits(h.units))],
       ["You paid", shown(formatMoney(h.cost))],
       [gain < 0 ? "Loss" : "Gain", shown(formatMoney(Math.abs(gain)) + percent), now().hidden ? "" : tone(gain)],
+      yearly !== null && ["Return a year", shown(formatPercent(yearly)), now().hidden ? "" : tone(yearly)],
       paid && ["Including dividends", shown(formatMoney(paid))],
       taxPrice !== null && ["Price on 30 June 2027", formatPrice(taxPrice)],
     ),
     savingsNote(h),
-    el("button", { class: "secondary wide", type: "button", onclick: () => sellSheet(h.id) }, "Sell"),
+    h.symbol ? el("div", { class: "pair" }, sellButton(h), targetButton(h)) : sellButton(h),
     editRow(() => (h.trades.length > 1 || h.dividends ? entriesSheet(id) : tradeSheet(id, h.trades[0].id)),
       () => (h.trades.some((t) => t.units < 0) ? entriesSheet(id) : deleteHolding(h))),
   ].filter(Boolean));
+}
+
+const sellButton = (h) => el("button", { class: "secondary wide", type: "button", onclick: () => sellSheet(h.id) }, "Sell");
+
+const targetButton = (item) => el("button", { class: "secondary wide", type: "button", onclick: () => targetSheet(item) },
+  item.target ? `Alert at ${formatPrice(item.target.price, item.currency)}` : "Price alert");
+
+/** Says when a price gets to where you're waiting for it. */
+function targetSheet(item) {
+  const { target } = item;
+  const price = field(`Tell me when it reaches${item.currency === CURRENCY ? "" : ` (${item.currency})`}`, positive("Enter a price above 0."), NUMBER);
+  if (target) price.input.value = String(Number(target.price.toFixed(4)));
+  const undo = (s) => (target ? p.restore(s, s.watch.some((w) => w.id === item.id) ? "watch" : "holdings", item) : p.setTarget(s, item.id, null));
+  const node = form(async () => {
+    const values = readAll(price);
+    if (!values) return;
+    if (values[0] === item.price) return sheetError("That’s its price now. Choose a higher or lower one.");
+    if (native) await allowNotifications().catch(() => false); // without them, the hub still says so
+    await finish((s) => p.setTarget(s, item.id, values[0]), `Alert set for ${formatPrice(values[0], item.currency)}`, undo);
+  }, price.node, el("button", { class: "primary wide", type: "submit" }, target ? "Save" : "Set alert"));
+  showSheet("Price alert", `${item.name}, ${formatPrice(item.price, item.currency)} now`, [node,
+    target ? el("button", { class: "secondary wide below", type: "button", onclick: () => finish((s) => p.setTarget(s, item.id, null), "Alert removed", undo) }, "Remove alert") : null,
+  ].filter(Boolean), { focus: price.input });
 }
 
 /** Correcting or removing something isn't a sale, so neither touches profit and loss. */
@@ -398,22 +496,27 @@ function tradeSheet(id, tradeId) {
   const price = field(`${bought ? "Price you paid" : "Price sold"} each${foreign}`,
     (value) => (amount === undefined && !value.trim() ? null : positive("Enter a price above 0.")(value)), NUMBER);
   const date = dayField(bought ? "Date bought (optional)" : "Date sold", { optional: bought || !trade.date });
-  const each = amount === undefined ? "" : String(Number((amount / count / 100).toFixed(4)));
-  fill([name, h.name], [units, count], [price, each], [date, trade.date]);
+  const charged = trade.fee ?? 0;
+  const side = bought ? 1 : -1; // brokerage adds to what you paid, and comes off what you got
+  const each = amount === undefined ? "" : String(Number(((amount - side * charged) / count / 100).toFixed(4)));
+  const fee = feeField(`Brokerage${foreign || " (optional)"}`);
+  fill([name, h.name], [units, count], [price, each], [date, trade.date], [fee, charged ? charged / 100 : ""]);
   const total = el("b", {}, "");
   /** The saved total stays exact unless its price or number changes, because the price shown is rounded. */
-  const worth = (n, paid) => (n === count && price.input.value === each ? amount : p.purchaseCost(n, paid));
-  const update = () => { total.textContent = formatMoney(worth(units.peek() ?? 0, price.peek() ?? 0) ?? 0); };
+  const worth = (n, paid, cut) =>
+    (n === count && price.input.value === each && amount !== undefined ? amount - side * charged : p.purchaseCost(n, paid)) + side * cut;
+  const cutNow = () => Math.round((fee.peek() ?? 0) * 100);
+  const update = () => { total.textContent = formatMoney(price.peek() ? worth(units.peek() ?? 0, price.peek(), cutNow()) : 0); };
   update();
 
   const undo = (s) => p.restore(s, "holdings", h);
   const group = bought ? h.kind : "sales";
   const node = form(async () => {
-    const values = readAll(...(h.symbol ? [] : [name]), units, price, date);
+    const values = readAll(...(h.symbol ? [] : [name]), units, price, date, fee);
     if (!values) return;
-    const [n, paid, day] = values.slice(-3);
-    const change = { units: bought ? n : -n, date: day };
-    if (paid !== null) change[bought ? "cost" : "got"] = worth(n, paid);
+    const [n, paid, day] = values.slice(-4);
+    const change = { units: bought ? n : -n, date: day, fee: cutNow() };
+    if (paid !== null) change[bought ? "cost" : "got"] = worth(n, paid, cutNow());
     const problem = p.tradeProblem(h, tradeId, change);
     if (problem) return sheetError(problem);
     const title = h.symbol ? h.name : values[0];
@@ -421,7 +524,7 @@ function tradeSheet(id, tradeId) {
       const next = p.changeTrade(s, id, tradeId, change);
       return { ...next, holdings: next.holdings.map((item) => (item.id === id ? { ...item, name: title } : item)) };
     }, `${title} updated`, undo, group);
-  }, h.symbol ? null : name.node, el("div", { class: "pair" }, units.node, price.node), date.node, submitRow(bought ? "Total paid" : "Sold for", total, "Save"));
+  }, h.symbol ? null : name.node, el("div", { class: "pair" }, units.node, price.node), el("div", { class: "pair" }, date.node, fee.node), submitRow(bought ? "Total paid" : "Sold for", total, "Save"));
   node.addEventListener("input", update);
   const remove = () => {
     const problem = p.tradeProblem(h, tradeId, null);
@@ -438,8 +541,8 @@ export function watchSheet(id) {
   if (!w) return;
   showSheet(w.name, `${w.symbol} · watching`, [
     priceGraph(w),
-    el("button", { class: "secondary wide apart", type: "button",
-      onclick: () => finish((s) => p.remove(s, "watch", id), `${w.name} is off your watchlist`, (s) => p.restore(s, "watch", w), "watch") }, "Stop watching"),
+    el("div", { class: "pair apart" }, targetButton(w), el("button", { class: "secondary wide", type: "button",
+      onclick: () => finish((s) => p.remove(s, "watch", id), `${w.name} is off your watchlist`, (s) => p.restore(s, "watch", w), "watch") }, "Stop watching")),
   ]);
 }
 
@@ -449,14 +552,14 @@ export function addWatchSheet() {
   const node = form(async () => {
     if (!readAll(name)) return;
     if (!match) return sheetError("Pick one of the matches, so its price can be followed.");
-    const { symbol, name: title } = match;
-    const quote = await live.latest(symbol).catch(() => null);
+    const { name: title } = match;
+    const { symbol, quote } = await live.priced(match).catch(() => ({}));
     if (!quote) return sheetError("Its price isn’t answering right now. Try again soon.");
     const id = crypto.randomUUID();
     await finish((s) => p.applyQuotes({ ...s, watch: [...s.watch.filter((w) => w.symbol !== symbol), { id, symbol, name: title }] }, new Map([[symbol, quote]])),
       `Watching ${title}`, (s) => p.remove(s, "watch", id), "watch");
   }, name.node, el("button", { class: "primary wide", type: "submit" }, "Watch"));
-  showSheet("Watch a share or ETF", "It isn’t counted in your total.", [node], { focus: name.input });
+  showSheet("Add to your watchlist", "It isn’t counted in your total.", [node], { focus: name.input });
 }
 
 export function goalSheet() {
@@ -597,6 +700,7 @@ function sellSheet(id) {
   price.input.addEventListener("input", () => { filled = false; });
   const date = dayField("Date sold", { from: since, early: since && `You bought it on ${formatDay(since)}.` });
   date.input.value = p.toDay();
+  const fee = feeField(foreign ? `Brokerage (${h.currency})` : h.kind === "crypto" ? "Fee (optional)" : undefined);
   const status = el("p", { class: "note", role: "status" });
   date.node.append(status);
   date.input.addEventListener("change", () => { looking = look(); });
@@ -619,7 +723,7 @@ function sellSheet(id) {
 
   const caption = el("span", {}, "Profit");
   const result = el("b", {}, "");
-  const sale = () => ({ units: units.peek() ?? 0, price: price.peek() ?? 0, fx: (past ?? h).fx, date: date.peek() ?? p.toDay() });
+  const sale = () => ({ units: units.peek() ?? 0, price: price.peek() ?? 0, fx: (past ?? h).fx, fee: fee.peek() ?? 0, date: date.peek() ?? p.toDay() });
   function update() {
     const draft = sale();
     const known = draft.units && draft.price;
@@ -633,13 +737,13 @@ function sellSheet(id) {
     const mine = opened;
     if (looking) await looking;
     if (mine !== opened) return;
-    if (!readAll(units, price, date)) return;
+    if (!readAll(units, price, date, fee)) return;
     const draft = sale();
     const tradeId = crypto.randomUUID();
     const gain = p.saleGain(h, draft);
     const outcome = now().hidden || !gain ? "" : `, ${formatMoney(Math.abs(gain))} ${gain < 0 ? "loss" : "profit"}`;
     await finish((s) => p.sell(s, h.id, { ...draft, tradeId }), `${h.name} sold${outcome}`, (s) => p.removeTrade(s, tradeId), "sales");
-  }, el("div", { class: "pair" }, units.node, price.node), date.node, submitRow(caption, result, "Sell"));
+  }, el("div", { class: "pair" }, units.node, price.node), el("div", { class: "pair" }, date.node, fee.node), submitRow(caption, result, "Sell"));
   node.addEventListener("input", update);
   update();
   showSheet(`Sell ${h.name}`, now().hidden ? null : `You hold ${formatUnits(h.units)} ${unitWord(h)}`, [node], { focus: units.input });
@@ -655,11 +759,39 @@ export function saleSheet(id) {
     facts(
       ["Sold for", shown(formatMoney(sale.got))],
       ["You paid", shown(formatMoney(sale.cost))],
-      [h.kind === "share" ? "Shares sold" : "Units sold", shown(formatUnits(sale.units))],
+      [`${unitWord(h, 2)[0].toUpperCase()}${unitWord(h, 2).slice(1)} sold`, shown(formatUnits(sale.units))],
       ["Change", now().hidden || !sale.cost ? shown("–") : formatPercent(gain / sale.cost), now().hidden ? "" : tone(gain)],
     ),
     editRow(() => tradeSheet(h.id, id),
       () => finish((s) => p.removeTrade(s, id), "Sale undone", (s) => p.putTrade(s, h.id, trade), h.kind), "Undo this sale"),
+  ]);
+}
+
+/** For money in another currency: what it comes to in yours. */
+const atHome = (item, amount) => item.currency && [`In ${CURRENCY}, about`, shown(formatMoney(p.homeValue(item, amount)))];
+
+/* Something else you own or owe */
+
+export function otherSheet(id) {
+  const item = now().others.find((one) => one.id === id);
+  if (!item) return;
+  const owed = p.isOwed(item);
+  const title = item.name || p.otherName(item);
+  const amount = field(owed ? "You owe now" : "Worth now", (value) => {
+    const n = p.parseNumber(value);
+    if (n === null) throw "Enter an amount, or 0.";
+    return n;
+  }, NUMBER);
+  const back = (s) => p.restore(s, "others", item);
+  showSheet(title, item.name ? p.otherName(item) : null, [
+    el("p", { class: "price number" }, shown(formatMoney(item.amount, item.currency))),
+    el("p", { class: "note" }, `${owed ? "Owed" : "Worth"} on ${formatDay(item.day)}`),
+    item.currency ? facts(atHome(item, item.amount)) : el("div", { class: "gap" }),
+    form(async () => {
+      const values = readAll(amount);
+      if (values) await finish((s) => p.changeOther(s, id, { ...item, day: undefined, amount: values[0] }), `${title} updated`, back);
+    }, actionRow(amount, "Update")),
+    editRow(() => showSheet("Edit", null, [otherForm(item)]), () => finish((s) => p.remove(s, "others", id), `${title} deleted`, back)),
   ]);
 }
 
@@ -670,9 +802,9 @@ export function savingSheet(id) {
   if (!a) return;
   const balance = balanceField("New balance");
   showSheet(a.bank, a.account, [
-    el("p", { class: "price number" }, shown(formatMoney(a.amount))),
+    el("p", { class: "price number" }, shown(formatMoney(a.amount, a.currency))),
     el("p", { class: "note" }, `Balance on ${formatDay(a.day)}`),
-    a.rate ? facts(["Interest", `${a.rate}% a year`], ["In a year, about", shown(`+${formatMoney(Math.round((a.amount * a.rate) / 100))}`)]) : el("div", { class: "gap" }),
+    a.rate || a.currency ? facts(a.rate && ["Interest", `${a.rate}% a year`], a.rate && ["In a year, about", shown(`+${formatMoney(Math.round((a.amount * a.rate) / 100), a.currency)}`)], atHome(a, a.amount)) : el("div", { class: "gap" }),
     ruleFor(a) && ruleNote(a),
     form(async () => {
       const values = readAll(balance);
@@ -708,7 +840,7 @@ function topUpSheet(id) {
   }, NUMBER);
   if (a.topUp?.amount) amount.input.value = String(a.topUp.amount / 100);
   const preview = el("p", { class: "note" });
-  const update = () => { preview.textContent = `At 9 am it asks “${topUpQuestion(a.account, amount.peek())}” Yes ${amount.peek() ? "adds it to your balance" : "lets you type the new balance"}.`; };
+  const update = () => { preview.textContent = `At 9 am it asks “${topUpQuestion(a.account, amount.peek(), a.currency)}” Yes ${amount.peek() ? "adds it to your balance" : "lets you type the new balance"}.`; };
   update();
   const node = form(async () => {
     const values = readAll(start, amount);
@@ -734,9 +866,10 @@ export function depositSheet(id) {
   showSheet(d.bank, d.rate ? `${d.rate}% a year` : "No interest rate set", [
     matured || !d.rate ? null : prediction(d),
     facts(
-      ["You put in", shown(formatMoney(d.amount))],
-      ["Total interest", shown(formatMoney(p.depositInterest(d)))],
-      ["At maturity", shown(formatMoney(p.depositAtMaturity(d)))],
+      ["You put in", shown(formatMoney(d.amount, d.currency))],
+      ["Total interest", shown(formatMoney(p.depositInterest(d), d.currency))],
+      ["At maturity", shown(formatMoney(p.depositAtMaturity(d), d.currency))],
+      atHome(d, p.depositAtMaturity(d)),
       [matured ? "Matured" : "Matures", formatDay(d.end)],
     ),
     editRow(() => showSheet("Edit term deposit", null, [depositForm(d)]),
@@ -758,8 +891,8 @@ function prediction(d) {
     const ahead = Number(slider.value);
     const day = p.addDays(first, ahead);
     const amount = p.depositOn(d, day);
-    number.textContent = shown(formatMoney(amount));
-    const earned = shown(`+${formatMoney(amount - d.amount)}`);
+    number.textContent = shown(formatMoney(amount, d.currency));
+    const earned = shown(`+${formatMoney(amount - d.amount, d.currency)}`);
     when.textContent = `${span(ahead)}, ${formatDay(day)} · ${earned} interest`;
     slider.style.setProperty("--at", `${(ahead / days) * 100}%`);
     slider.setAttribute("aria-valuetext", `${number.textContent} ${when.textContent}`);

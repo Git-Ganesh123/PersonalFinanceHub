@@ -2,7 +2,7 @@
 
 import * as p from "./portfolio.js";
 import * as live from "./live.js";
-import { CURRENCY } from "./config.js";
+import { CURRENCY, CURRENCIES } from "./config.js";
 import { el, icons } from "./dom.js";
 
 let fieldCount = 0;
@@ -44,6 +44,40 @@ export const positive = (message) => (value) => {
   if (!n) throw message;
   return n;
 };
+
+/** What the broker charged. Left empty, it's 0. */
+export const feeField = (label = "Brokerage (optional)") => field(label, (value) => {
+  const n = value.trim() ? p.parseNumber(value) : 0;
+  if (n === null) throw "Enter an amount, such as 9.50.";
+  return n;
+}, NUMBER);
+
+/** A list to choose one of a few set things from. `input` is the select itself. */
+export function selectField(label, options, onchange) {
+  const id = `field-${++fieldCount}`;
+  const input = el("select", { id, onchange }, options.map(([value, name]) => el("option", { value }, name)));
+  return { input, node: el("div", { class: "field" }, el("label", { for: id }, label), el("span", { class: "choice" }, input, icons.chevron())) };
+}
+
+/** Puts a small choice of currency at the end of an amount. `money` finds its exchange rate, or throws a sentence. */
+export function withCurrency(f, item) {
+  const now = item?.currency ?? CURRENCY;
+  const select = el("select", { class: "currency", "aria-label": "Currency" }, [CURRENCY, ...CURRENCIES.filter((c) => c !== CURRENCY)].map((c) => el("option", { value: c }, c)));
+  select.value = now;
+  const box = el("div", { class: "with-extra" });
+  f.input.replaceWith(box);
+  box.append(f.input, select);
+  return {
+    current: () => select.value,
+    async money() {
+      const currency = select.value;
+      if (currency === CURRENCY) return {};
+      const fx = await live.rate(currency).catch(() => (currency === item?.currency ? item.fx : null));
+      if (!fx) throw `The exchange rate for ${currency} isn’t answering right now. Try again soon.`;
+      return { currency, fx };
+    },
+  };
+}
 
 /** Checks every field, focuses the first with a problem, and returns the values or null. */
 export function readAll(...fields) {
@@ -215,9 +249,13 @@ export function chooseField(caption, read, options, onpick) {
 
 /** Company search: type a name, pick a match, get live prices. */
 export function companyField(kind, onpick) {
-  const share = kind === "share";
+  const [label, missing] = {
+    share: ["Company or ticker", "Enter the company name."],
+    etf: ["Fund or ticker", "Enter the fund name."],
+    crypto: ["Coin or ticker", "Enter the coin’s name."],
+  }[kind] ?? ["Company, fund, coin or ticker", "Enter a name."];
   const status = el("p", { class: "note", role: "status" });
-  const f = field(!kind ? "Company, fund or ticker" : share ? "Company or ticker" : "Fund or ticker", text(share ? "Enter the company name." : "Enter the fund name."));
+  const f = field(label, text(missing));
   f.node.append(status);
   let picked = false;
 
@@ -229,7 +267,7 @@ export function companyField(kind, onpick) {
       try {
         const found = await live.search(query);
         // Holdings of the chosen type first, and your own exchange before overseas ones.
-        const home = (m) => (CURRENCY === "AUD" && m.symbol.endsWith(".AX") ? 0 : 1);
+        const home = (m) => (m.symbol.endsWith(`-${CURRENCY}`) || (CURRENCY === "AUD" && m.symbol.endsWith(".AX")) ? 0 : 1);
         const matches = found.filter((m) => !kind || m.kind === kind).sort((a, b) => home(a) - home(b)).slice(0, 4);
         if (query === f.input.value.trim() && !picked) status.textContent = matches.length ? "" : "No live price match. You can still add it.";
         return matches.map((m) => ({ ...m, note: m.symbol }));

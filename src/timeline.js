@@ -4,13 +4,13 @@
 // balances aren't kept, so the line for everything comes from the totals saved each day.
 
 import { dayStart } from "./live.js";
-import { addDays, evened, toDay } from "./portfolio.js";
+import { addDays, daysBetween, evened, toDay } from "./portfolio.js";
 
 /**
  * When a trade began to count. One without a purchase date counts from when it
  * was typed in, because nothing says you had it any earlier.
  */
-const startOf = (trade) => (trade.date ? dayStart(trade.date) : trade.made / 1000);
+export const startOf = (trade) => (trade.date ? dayStart(trade.date) : trade.made / 1000);
 
 /** The last price at or before a moment, or the first one there is. */
 function priceAt(points, time) {
@@ -70,6 +70,15 @@ export function timeline(holdings, quotes) {
   return { points, from, gain, marks, since: opening ? null : first };
 }
 
+/** Past prices from a month before you first bought, since "all" would start when the company did. */
+export function sinceFirst(holdings, quotes) {
+  const first = Math.min(...holdings.flatMap((h) => h.trades.filter((t) => t.units > 0).map(startOf))) - 30 * 86_400;
+  return new Map([...quotes].map(([symbol, quote]) => {
+    const points = quote.points.filter(([time]) => time >= first);
+    return [symbol, points.length > 1 ? { ...quote, points } : quote];
+  }));
+}
+
 const BACK = { day: 1, week: 7, month: 30, year: 365, five: 1826 };
 
 /**
@@ -80,13 +89,14 @@ export function everything(past, total, range, now = new Date()) {
   const today = toDay(now);
   const saved = Object.keys(past).filter((day) => day < today).sort();
   if (!saved.length) return null;
-  const start = addDays(today, -BACK[range]);
-  const late = saved[0] > start;
+  const start = range === "all" ? saved[0] : addDays(today, -BACK[range]);
+  const late = range === "all" || saved[0] > start;
   let day = late ? saved[0] : start;
   let value = past[saved.findLast((earlier) => earlier <= day)];
   const points = [];
-  for (; day < today; day = addDays(day, 1)) {
-    value = past[day] ?? value;
+  const step = daysBetween(day, today) > 3 * 366 ? 7 : 1;
+  for (; day < today; day = addDays(day, step)) {
+    for (let n = step - 1; n >= 0; n--) value = past[addDays(day, -n)] ?? value;
     points.push([dayStart(day), value]);
   }
   points.push([Math.floor(now / 1000), total]);

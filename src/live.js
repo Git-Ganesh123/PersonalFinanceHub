@@ -6,7 +6,13 @@ import { addDays } from "./portfolio.js";
 const invoke = window.__TAURI__?.core.invoke;
 const ask = (command, args) => (invoke ? invoke(command, args) : Promise.reject("offline"));
 
-export const search = (query) => ask("search", { query });
+export async function search(query) {
+  const found = (await ask("search", { query })).map(atHome);
+  return found.filter(({ symbol }, i) => found.findIndex((m) => m.symbol === symbol) === i);
+}
+/** Yahoo lists coins in US dollars. Most have a price in your currency too, so that's tried first. */
+const atHome = (match) => (match.kind !== "crypto" ? match
+  : { ...match, name: match.name.replace(/ [A-Z]{3}$/, ""), symbol: match.symbol.replace(/-[A-Z]{3}$/, `-${CURRENCY}`), listed: match.symbol });
 export const history = (symbol, range) => ask("quote", { symbol, range });
 
 /** Midnight at the start of a YYYY-MM-DD day, in Unix seconds. */
@@ -26,6 +32,12 @@ export async function rate(currency) {
   const scale = whole === currency ? 1 : 0.01;
   if (whole === CURRENCY) return scale;
   return (await history(`${whole}${CURRENCY}=X`, "day")).price * scale;
+}
+
+/** The same for several currencies, leaving out any that don't answer. */
+export async function rateAll(currencies) {
+  const found = await Promise.allSettled(currencies.map(rate));
+  return new Map(currencies.flatMap((c, i) => (found[i].status === "fulfilled" ? [[c, found[i].value]] : [])));
 }
 
 /** Every dividend and split of the last 10 years. The span is fixed, so it says nothing about when you bought. */
@@ -59,6 +71,16 @@ export async function latest(symbol, rates = new Map()) {
   if (!rates.has(quote.currency)) rates.set(quote.currency, rate(quote.currency));
   const fx = await rates.get(quote.currency);
   return { price: quote.price, previous: quote.previous, at: quote.at, currency: quote.currency, fx, points: quote.points };
+}
+
+/** The ticker and latest price of something picked from the search. */
+export async function priced({ symbol, listed = symbol }) {
+  try {
+    return { symbol, quote: await latest(symbol) };
+  } catch (error) {
+    if (error !== "not-found" || listed === symbol) throw error;
+    return { symbol: listed, quote: await latest(listed) };
+  }
 }
 
 /** What a ticker closed at on a day, or on the last trading day before it, and the exchange rate then. */

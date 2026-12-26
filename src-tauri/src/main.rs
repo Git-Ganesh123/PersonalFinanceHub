@@ -62,10 +62,19 @@ fn events(symbol: String) -> Result<market::Events, String> {
 /// Asks where to put a backup and writes it there. False when that was cancelled.
 #[tauri::command(async)]
 fn backup_save(window: tauri::WebviewWindow, data: String, password: String, name: String) -> Result<bool, String> {
-    let sealed = vault::seal_backup(&password, &data)?;
-    let Some(chosen) = window.dialog().file().set_parent(&window).set_file_name(name).blocking_save_file() else { return Ok(false) };
+    write_chosen(&window, name, &vault::seal_backup(&password, &data)?)
+}
+
+/// The same for a spreadsheet, which isn't locked so that other programs can open it.
+#[tauri::command(async)]
+fn sheet_save(window: tauri::WebviewWindow, data: String, name: String) -> Result<bool, String> {
+    write_chosen(&window, name, data.as_bytes())
+}
+
+fn write_chosen(window: &tauri::WebviewWindow, name: String, bytes: &[u8]) -> Result<bool, String> {
+    let Some(chosen) = window.dialog().file().set_parent(window).set_file_name(name).blocking_save_file() else { return Ok(false) };
     let path = chosen.into_path().map_err(|e| e.to_string())?;
-    std::fs::write(path, sealed).map_err(|e| e.to_string())?;
+    std::fs::write(path, bytes).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -151,7 +160,7 @@ fn main() {
         .manage(Lock(Mutex::new(())))
         .manage(StayOpen(AtomicBool::new(false)))
         .invoke_handler(tauri::generate_handler![
-            load, save, quote, since, close, events, search, backup_save, backup_open, set_aside, notify_allow, notify_plan, notify_now, notify_answers, stay_open, glass, update_check, update_install
+            load, save, quote, since, close, events, search, backup_save, backup_open, sheet_save, set_aside, notify_allow, notify_plan, notify_now, notify_answers, stay_open, glass, update_check, update_install
         ])
         .setup(|app| {
             let app = app.handle().clone();

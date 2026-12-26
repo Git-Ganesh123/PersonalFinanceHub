@@ -18,7 +18,7 @@ function ring({ radius, swell, petals, turns, ripple = 0, ripples = 0 }) {
 
 const drawing = (name, ...children) => el("svg", { class: name, viewBox: "0 0 1000 1000", "aria-hidden": "true" }, children);
 
-const PETALS = { share: 6, etf: 9, saving: 5, deposit: 12 };
+const PETALS = { share: 6, etf: 9, crypto: 7, saving: 5, deposit: 12, other: 4 };
 /** The small mark beside a kind's name. Each kind has its own number of petals. */
 export const seal = (kind) => {
   const mark = drawing("seal", ...ring({ radius: 330, swell: 130, petals: PETALS[kind], turns: 4 }));
