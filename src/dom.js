@@ -59,6 +59,8 @@ export function segments(container, label, options, selected, onselect) {
     if (!item?.offsetWidth) return;
     thumb.style.width = `${item.offsetWidth}px`;
     thumb.style.transform = `translateX(${item.offsetLeft}px)`;
+    // A menu too wide for the window slides to keep the choice in view.
+    if (container.scrollWidth > container.clientWidth) container.scrollLeft = item.offsetLeft - (container.clientWidth - item.offsetWidth) / 2;
   }
   // Placed once without sliding in from the edge, then again whenever its size changes.
   const place = () => {

@@ -48,6 +48,7 @@ test("the cheapest mix isn't always the cheapest place", () => {
 test("sales skip the weekend, and a bonus is only at risk when the rule says so", () => {
   assert.equal(afterSale("2027-03-10"), "2027-03-12");
   assert.equal(afterSale("2027-03-11"), "2027-03-15");
+  assert.equal(afterSale("2027-03-13"), "2027-03-17", "a Saturday sale trades on Monday");
   assert.equal(risksBonus(bonus, today), true);
   assert.equal(risksBonus({ ...bonus, bonus: { month: "2027-03", got: false } }, today), false, "already skipped");
   assert.equal(risksBonus(saver, today), false);

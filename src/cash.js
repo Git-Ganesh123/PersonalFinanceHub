@@ -21,12 +21,15 @@ export function leaveEarly(d, day) {
   return { cost, most: d.amount + earned - cost };
 }
 
-/** Sales on the ASX pay out two trading days later. Public holidays aren't counted. */
+const isWeekday = (day) => new Date(`${day}T12:00`).getDay() % 6 !== 0;
+
+/** Sales on the ASX pay out two trading days later, and one asked for on a weekend trades on Monday. Public holidays aren't counted. */
 export function afterSale(today) {
   let day = today;
+  while (!isWeekday(day)) day = p.addDays(day, 1);
   for (let left = 2; left;) {
     day = p.addDays(day, 1);
-    if (new Date(`${day}T12:00`).getDay() % 6) left--;
+    if (isWeekday(day)) left--;
   }
   return day;
 }

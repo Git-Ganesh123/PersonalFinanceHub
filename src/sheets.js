@@ -86,7 +86,7 @@ export function addSheet(kind = "share", options = {}) {
   segments(kinds, "Type", [["share", "Share"], ["etf", "ETF"], ["crypto", "Crypto"], ["saving", "Savings"], ["deposit", "Deposit"], ["other", "Other"]], kind,
     (id) => resize(() => body.replaceChildren(forms[id]())));
   body.append(forms[kind]());
-  showSheet("Add an investment", null, [kinds, body], { ...options, focus: body.querySelector("input") });
+  showSheet("Add to your hub", null, [kinds, body], { ...options, focus: body.querySelector("input") });
 }
 
 function holdingForm(kind) {

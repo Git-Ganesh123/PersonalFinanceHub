@@ -7,7 +7,7 @@ import { CURRENCY } from "./config.js";
 import { el } from "./dom.js";
 import { facts, selectField } from "./fields.js";
 import { formatMoney, formatDay, formatUnits } from "./format.js";
-import { now, shown, finish, commit, unitWord } from "./app.js";
+import { now, shown, finish, unitWord } from "./app.js";
 import { showSheet, sheetError } from "./sheets.js";
 import { readTrades, tickersFor, evenTrade, addTrades, everythingRows, yearRows, toCsv } from "./trades.js";
 import { years, yearName, yearSummary } from "./year.js";
@@ -127,7 +127,7 @@ function checkSheet({ skipped }, { trades, unknown, todayRate }) {
 
 async function save(rows, name) {
   try {
-    if (await store.saveSheet(toCsv(rows), name)) await commit((s) => s, "Spreadsheet saved");
+    if (await store.saveSheet(toCsv(rows), name)) await finish((s) => s, "Spreadsheet saved");
   } catch (error) {
     sheetError(`The spreadsheet didn’t save. ${error}`);
   }
@@ -149,8 +149,8 @@ export function yearSheet() {
     body.replaceChildren(...(none ? [el("p", { class: "said apart" }, "No sales, dividends or term deposit interest in this year.")] : [
       facts(
         ["Profits on sales", amount(found.profits)],
+        ["Of that, held over 12 months", amount(found.long)],
         ["Losses on sales", amount(found.losses)],
-        ["Profits held over 12 months", amount(found.long)],
         ["Dividends, estimated", amount(found.paid)],
         ["Term deposit interest", amount(found.earned)],
       ),
