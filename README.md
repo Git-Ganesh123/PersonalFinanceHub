@@ -33,10 +33,13 @@ A private app for Mac and Windows, with no account and no login.
 - **Today's movers, a watchlist and a goal.** See what moved most, follow shares before you buy them, and watch the total fill up towards the amount you're aiming for.
 - **Live prices and graphs.** Pick a company by name and its price keeps itself up to date, or press refresh to check right now. Graphs cover a day, a week, a month, a year, 5 years or any length you choose.
 - **Term deposit predictions.** Slide to any day before maturity to see what the deposit will have grown to.
-- **Dividends and share splits.** The app asks “Did you get this dividend?” and adds it to your gain when you say yes. When a company splits its shares, your count follows.
+- **“I need money.”** Type an amount and a day. The app shows where it could come from, how soon each place pays out, and what that could cost you, such as a lost bonus rate or a penalty for ending a term deposit early.
+- **A check on renewed term deposits.** Banks often renew one by themselves, sometimes at a lower rate. The app asks when a term ends, shows what the new rate changes, and counts the days you have left to move it.
+- **One check-in a month.** In the last week of the month, the app asks what it needs to know in one short sitting. Then you're done until next month.
+- **Dividends and share splits.** The check-in asks “Did you get this dividend?” and adds it to your gain when you say yes. When a company splits its shares, your count follows.
 - **A comparison with your own savings.** Once you’ve held something for 30 days, see what the same money would have made in your best savings account.
 - **Profit and loss.** Record a sale and see what it made or lost, for each one and overall.
-- **Savings from about 100 Australian banks.** Pick the bank and the account. Update the balance by typing it, or from the transaction file your bank lets you download. Some accounts show what they ask for each month to earn the bonus rate, and the app checks with you in the last week of the month.
+- **Savings from about 100 Australian banks.** Pick the bank and the account. Update the balance by typing it, or from the transaction file your bank lets you download. Some accounts show what they ask for each month to earn the bonus rate, and the monthly check-in asks whether you've done it.
 - **Reminders you answer with one click** (Mac and Windows). “Did you put $20 into your saver?” Yes adds it, No asks again tomorrow. Others warn you when a term deposit is about to end or a price moves sharply. All are off until you turn them on.
 - **A backup only you can open.** Save everything to one file, locked with a password, and open it on another computer.
 - **Hide the numbers.** The eye button swaps every amount for dots when someone's nearby.
@@ -104,7 +107,11 @@ The Apple secrets for signing and notarising are listed in [`release.yml`](.gith
 - On Windows, the first time you open the installer it may say "Windows protected your PC", because it isn't signed. Press **More info**, then **Run anyway**.
 - The desktop shows softly through the window on a Mac and on Windows 11. On Windows 10 the window is solid.
 - Bank names, account names and bonus rules were collected in December 2026 and will drift. Check the rules with your bank.
-- Dividends come from Yahoo as an amount for each share, so what the app adds is an estimate, before tax and franking credits. It asks 30 days after a share's ex-dividend date and 14 days after an ETF's. To correct one, press Edit on the holding, then Dividends.
+- “I need money” takes money that costs nothing first, then the cheapest mix of penalties, then sales, starting with the least profit. It leaves out brokerage and tax, and nothing it shows is saved. Shares are counted as paid two weekdays after a sale, as on the ASX, without allowing for public holidays.
+- Ending a term deposit early is an estimate from what several big banks do: 31 days' notice, a $30 fee, and 90%, 80%, 60%, 40% or 20% of the interest kept back, depending on which fifth of the term you're in. Your bank's terms may differ.
+- After a term deposit renews, banks such as CommBank and NAB give you 7 days to change your mind. The app counts those from the day the term ended. Check yours.
+- Some things don't wait for the check-in: share splits, term deposits that have ended, top-ups you scheduled, and a bonus rate you said you hadn't earned yet.
+- Dividends come from Yahoo as an amount for each share, so what the app adds is an estimate, before tax and franking credits. A check-in asks about one once 30 days have passed since a share's ex-dividend date, or 14 days for an ETF. To correct one, press Edit on the holding, then Dividends.
 - Dividends and splits need live prices, so something you price yourself doesn't have them.
 - The savings comparison uses today's rate for the whole time, before tax, and leaves out anything you've sold part of.
 - Australia's capital gains tax [changes on 1 July 2027](https://www.legislation.gov.au/C2026A00049), when what your shares were worth just before that day starts to matter. Opened after that, the app saves the 30 June 2027 price of each live-priced holding. Check it with a tax agent before you rely on it.

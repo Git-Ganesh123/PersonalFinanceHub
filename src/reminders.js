@@ -1,7 +1,7 @@
 // Works out which notifications are due and when. No screen code, and nothing
 // in a notification says how much you hold.
 
-import { addDays, addMonths, daysBetween, toDay } from "./portfolio.js";
+import { addDays, addMonths, canStillMove, daysBetween, lastMoveDay, renewalChange, toDay } from "./portfolio.js";
 import { formatMoney, formatDay } from "./format.js";
 import { ruleFor } from "./rules.js";
 
@@ -48,6 +48,7 @@ export function answerTopUp(state, id, answer, today = toDay()) {
 
 /* Bonus rates. Most accounts pay theirs only when you've done something in the month. */
 
+export const monthOf = (day) => day.slice(0, 7);
 const monthEnd = (day) => addDays(addMonths(`${day.slice(0, 7)}-01`, 1), -1);
 export const bonusDone = (a, today = toDay()) => a.bonus?.month === today.slice(0, 7);
 
@@ -67,6 +68,22 @@ export function answerBonus(state, id, answer, today = toDay()) {
 /** A month's interest in cents, which is the most that missing the bonus could cost. */
 export const monthInterest = (a) => (a.rate ? Math.round((a.amount * a.rate) / 1200) : 0);
 
+/* The monthly check-in. It opens in the last week of a month, while a bonus rate can still be earned, and waits until it's done. */
+
+const LAST_DAYS = 7;
+const opens = (day) => addDays(monthEnd(day), 1 - LAST_DAYS);
+/** The month a check-in would count for today. Until this month's opens, that's the one before. */
+export const checkInMonth = (today = toDay()) => monthOf(today >= opens(today) ? today : addMonths(`${monthOf(today)}-01`, -1));
+
+/** Whether the check-in is waiting. The first one ever waits for the end of a month. */
+export function dueCheckIn({ checkIn }, today = toDay()) {
+  const month = checkInMonth(today);
+  return checkIn ? checkIn.month < month : month === monthOf(today);
+}
+export const finishCheckIn = (state, today = toDay()) => ({ ...state, checkIn: { month: checkInMonth(today), day: today } });
+/** The day the check-in after this one opens. */
+export const nextCheckIn = (today = toDay()) => opens(addMonths(`${checkInMonth(today)}-01`, 1));
+
 /** Every reminder still to come, soonest first. */
 export function plan(state, now = new Date()) {
   const today = toDay(now);
@@ -80,6 +97,11 @@ export function plan(state, now = new Date()) {
     for (const d of state.deposits) {
       add("deposit", d.id, addDays(d.end, -7), `${d.bank} term deposit ends in a week`, "Decide whether to renew it or take the money out.");
       add("deposit", d.id, d.end, `${d.bank} term deposit ends today`, "Check what your bank does with it if you don’t choose.");
+      // Two days before the usual time to change your mind runs out.
+      add("deposit", d.id, addDays(lastMoveDay(d.end), -2), `Did your ${d.bank} term deposit renew?`, `Most banks let you move it until ${formatDay(lastMoveDay(d.end))}.`);
+      if (canStillMove(d, today) && !d.kept && renewalChange(d) < 0) {
+        add("deposit", d.id, addDays(lastMoveDay(d.start), -2), `Your ${d.bank} term deposit renewed at a lower rate`, `Most banks let you move it until ${formatDay(lastMoveDay(d.start))}.`);
+      }
     }
   }
   if (state.alerts.savings) {
@@ -88,6 +110,13 @@ export function plan(state, now = new Date()) {
       const days = topUpDays(a.topUp, AHEAD, today).filter((day) => day > (answered ?? ""));
       const kind = amount ? "topup" : "topup-open";
       for (const day of new Set(again >= today ? [again, ...days] : days)) add(kind, a.id, day, `${a.bank} savings`, topUpQuestion(a.account, amount));
+    }
+  }
+  if (state.alerts.checkIn) {
+    for (let n = 0; n < 3; n++) {
+      const end = monthEnd(addMonths(`${monthOf(today)}-01`, n));
+      if (state.checkIn?.month >= monthOf(end)) continue;
+      add("checkin", "all", opens(end), "Time for your monthly check-in", "A couple of minutes, then you’re done until next month.");
     }
   }
   if (state.alerts.bonus) {

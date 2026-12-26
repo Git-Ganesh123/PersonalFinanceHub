@@ -270,15 +270,17 @@ function balanceField(caption) {
   return { ...balance, file, day: () => day ?? p.toDay() };
 }
 
+const monthsField = () => field("Term in months", (value) => {
+  const n = p.parseNumber(value);
+  if (!Number.isInteger(n) || n < 1 || n > 600) throw "Enter whole months, such as 6.";
+  return n;
+}, { inputmode: "numeric" });
+
 /** Adds a deposit, or corrects one when it's given. */
 function depositForm(old) {
   const bank = bankField();
   const amount = field("Amount", positive("Enter an amount above 0."), NUMBER);
-  const months = field("Term in months", (value) => {
-    const n = p.parseNumber(value);
-    if (!Number.isInteger(n) || n < 1 || n > 600) throw "Enter whole months, such as 6.";
-    return n;
-  }, { inputmode: "numeric" });
+  const months = monthsField();
   const rate = rateField("Interest, % a year");
   const start = field("Start date", (value) => {
     if (!/^\d{4}-\d\d-\d\d$/.test(value)) throw "Enter the start date.";
@@ -739,9 +741,46 @@ export function depositSheet(id) {
       ["At maturity", shown(formatMoney(p.depositAtMaturity(d)))],
       [matured ? "Matured" : "Matures", formatDay(d.end)],
     ),
+    p.canStillMove(d) ? el("p", { class: "note" }, `It renewed on ${formatDay(d.start)}. Most banks let you move it for free until ${formatDay(p.lastMoveDay(d.start))}.`) : null,
+    matured ? el("button", { class: "secondary wide", type: "button", onclick: () => renewSheet(id) }, "It renewed") : null,
     editRow(() => showSheet("Edit term deposit", null, [depositForm(d)]),
       () => finish((s) => p.remove(s, "deposits", d.id), `${d.bank} deleted`, (s) => p.restore(s, "deposits", d)), matured ? "Withdrawn, remove" : "Delete"),
   ].filter(Boolean));
+}
+
+/** Records that a deposit renewed, and shows what the new rate changes while it can still be moved. */
+export function renewSheet(id) {
+  const old = now().deposits.find((item) => item.id === id);
+  if (!old) return;
+  const full = p.depositAtMaturity(old);
+  const rate = rateField("New rate, % a year");
+  const months = monthsField();
+  months.input.value = p.monthsOf(old);
+  const added = el("select", { id: "renew-interest" }, el("option", { value: "in" }, "Added to the deposit"), el("option", { value: "out" }, "Paid to another account"));
+  const verdict = el("p", { class: "said", role: "status" });
+  const renewed = ([r, m]) => p.renewDeposit(now(), id, { amount: (added.value === "in" ? full : old.amount) / 100, rate: r, months: m });
+  const update = () => {
+    const values = [rate.peek(), months.peek()];
+    if (values.includes(null)) return verdict.replaceChildren();
+    const next = renewed(values).deposits.find((d) => d.id === id);
+    const change = p.renewalChange(next);
+    verdict.textContent = !change ? `That’s the same as before. It ends on ${formatDay(next.end)}.`
+      : `By ${formatDay(next.end)} that earns about ${shown(formatMoney(Math.abs(change)))} ${change < 0 ? "less" : "more"} than your old ${old.rate}% would.`;
+  };
+  const until = p.lastMoveDay(old.end);
+  const node = form(async () => {
+    const values = readAll(rate, months);
+    if (values) await finish(() => renewed(values), `${old.bank} renewed`, (s) => p.restore(s, "deposits", old), "deposit");
+  }, el("div", { class: "pair" }, rate.node, months.node),
+    el("div", { class: "field" }, el("label", { for: "renew-interest" }, "The interest was"), el("span", { class: "choice" }, added, icons.chevron())),
+    verdict, el("button", { class: "primary wide", type: "submit" }, "Save the new term"));
+  node.addEventListener("input", update);
+  showSheet("It renewed", old.bank, [
+    el("p", { class: "said" }, p.toDay() <= until
+      ? `The new rate is in your bank’s app or letter. Most banks let you move the money for free until ${formatDay(until)}, so check that day with yours.`
+      : `The new rate is in your bank’s app or letter. The 7 days most banks give you to move the money ended on ${formatDay(until)}.`),
+    node,
+  ], { focus: rate.input });
 }
 
 /** Slide from today to the last day to see what the deposit will have grown to. */

@@ -62,6 +62,7 @@ export function settingsSheet() {
         el("span", { class: "choice small" }, size, icons.chevron())),
       toggle("Term deposits ending", "A week before, and on the day.", "deposits"),
       toggle("Savings top-ups", "On the days you set for each account.", "savings"),
+      toggle("Monthly check-in", "In the last week of each month, when it opens.", "checkIn"),
       toggle("Savings bonus rates", "Five days before the month ends, if you haven’t earned it.", "bonus"),
       el("p", { class: "note" }, store.onWindows
         ? "To watch prices, Finance Hub keeps running by the clock when you close its window. Quit it there and those alerts stop. The other reminders arrive at 9 am if the computer is on."

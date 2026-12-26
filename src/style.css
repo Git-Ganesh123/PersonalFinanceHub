@@ -246,6 +246,16 @@ h2:has([aria-expanded="true"]) + .fold > .fold-inner { opacity: 1; visibility: v
 .goal::before { content: ""; position: absolute; inset: -10px -8px; border-radius: 12px; }
 .goal-far { margin-inline-start: auto; }
 
+.need { margin-top: 18px; }
+
+/* Where money could come from. The tick sits beside both lines. */
+.places { display: grid; margin: 0 -10px 14px; }
+.place { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px; border-radius: 16px; }
+.place input { grid-row: span 2; width: 20px; height: 20px; accent-color: var(--focus); }
+.place .note { grid-column: 2 / -1; text-wrap: pretty; }
+.place.used .name { font-weight: 600; }
+.place:not(.used) .name { color: var(--quiet); }
+
 .adds { display: grid; gap: 10px; }
 .add-cell .seal { display: none; }
 .invite { padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; }

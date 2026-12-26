@@ -11,8 +11,9 @@ export const EMPTY = {
   // "shares" for shares and ETFs together, "share", "etf" or "all".
   past: {}, graph: "shares",
   // `moves` is the percent that counts as a big one, or false. `told` is the day of each ticker's last alert.
-  alerts: { moves: false, deposits: false, savings: false, bonus: false }, told: {},
+  alerts: { moves: false, deposits: false, savings: false, bonus: false, checkIn: false }, told: {},
   backedUp: null, // the day of the last backup file
+  checkIn: null, // the last monthly check-in, as { month: "YYYY-MM", day }
 };
 
 export const KINDS = [
@@ -341,7 +342,7 @@ export function openDeposit(state, { bank, amount, rate, months, start, id = new
 
 /** Corrects a deposit, given the same things as opening one. */
 export const changeDeposit = (state, id, deposit) =>
-  restore(state, "deposits", openDeposit(EMPTY, { ...deposit, id }).deposits[0]);
+  changeDepositBy(state, id, openDeposit(EMPTY, { ...deposit, id }).deposits[0]);
 
 /** Terms are whole months, but only their last day is kept. */
 export function monthsOf(d) {
@@ -367,6 +368,44 @@ export function depositOn(d, day) {
 /** Interest counts only once it's earned: the day the term ends. */
 export const depositValue = (d, today = toDay()) =>
   isMatured(d, today) ? depositAtMaturity(d) : d.amount;
+
+/* When a term ends, most banks start another by themselves at that day's rate,
+   and give you 7 days to change your mind, counting the day it ended. */
+
+const GRACE = 7;
+/** The last day to move a deposit that renewed on `day`, at most banks. */
+export const lastMoveDay = (day) => addDays(day, GRACE - 1);
+
+/** A renewed deposit, still inside the days when moving it is usually free. */
+export const canStillMove = (d, today = toDay()) => Boolean(d.terms?.length) && d.start <= today && today <= lastMoveDay(d.start);
+
+/** Starts the next term on the day the last one ended. `terms` keeps the ones before. */
+export function renewDeposit(state, id, { amount, rate, months }) {
+  return { ...state, deposits: state.deposits.map((d) => {
+    if (d.id !== id) return d;
+    const { terms = [], askAgain, kept, ...old } = d;
+    const { amount: put, start, end, rate: paid } = old;
+    return { ...old, amount: cents(amount), rate, start: end, end: addMonths(end, months), terms: [...terms, { amount: put, rate: paid, start, end }] };
+  }) };
+}
+
+/** What the new rate changes over the term, in cents, against the rate before. Below zero is a loss. */
+export function renewalChange(d) {
+  const before = d.terms?.at(-1);
+  return before ? depositInterest(d) - depositInterest({ ...d, rate: before.rate }) : 0;
+}
+
+const changeDepositBy = (state, id, change) => ({ ...state, deposits: state.deposits.map((d) => (d.id === id ? { ...d, ...change } : d)) });
+export const askRenewalLater = (state, id, day) => changeDepositBy(state, id, { askAgain: day });
+export const keepRenewal = (state, id) => changeDepositBy(state, id, { kept: true });
+
+/** The next deposit to ask about: one that has ended, or one that renewed at a lower rate and can still be moved. */
+export function dueRenewal(state, today = toDay()) {
+  const ended = state.deposits.find((d) => isMatured(d, today) && !(d.askAgain > today));
+  if (ended) return { deposit: ended, renewed: false };
+  const worse = state.deposits.find((d) => canStillMove(d, today) && !d.kept && renewalChange(d) < 0);
+  return worse ? { deposit: worse, renewed: true } : null;
+}
 
 /* Savings accounts */
 
