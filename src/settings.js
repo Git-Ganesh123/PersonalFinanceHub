@@ -59,7 +59,7 @@ export function settingsSheet() {
   showSheet("Settings", null, [
     store.native ? el("section", { class: "toggles" },
       el("h3", {}, "Notifications"),
-      toggle("Big price moves", "A share or ETF falls or jumps in a day.", "moves", () => Number(size.value),
+      toggle("Big price moves", "Something you own falls or jumps in a day.", "moves", () => Number(size.value),
         el("span", { class: "choice small" }, size, icons.chevron())),
       toggle("Term deposits ending", "A week before, and on the day.", "deposits"),
       toggle("Savings top-ups", "On the days you set for each account.", "savings"),
