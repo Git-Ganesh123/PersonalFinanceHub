@@ -5,7 +5,7 @@
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /** Reads "$1,234.50", "-12.00", "(12.00)" or "1,234.50 CR" into dollars, or null. */
-function money(text) {
+export function money(text) {
   const match = /^([+\-−(]?)\s*\$?\s*([+\-−]?)(\d[\d,]*(?:\.\d+)?|\.\d+)\s*\)?\s*(cr|dr)?$/i.exec(text.trim());
   if (!match) return null;
   const minus = /[-−(]/.test(match[1] + match[2]) || /dr/i.test(match[4] ?? "");
@@ -13,7 +13,7 @@ function money(text) {
 }
 
 /** Reads the ways Australian banks write dates into YYYY-MM-DD, or null. */
-function date(text) {
+export function date(text) {
   const value = text.trim();
   let y, m, d;
   let match;
@@ -29,7 +29,7 @@ function date(text) {
 }
 
 /** Splits CSV text into rows of cells, minding quotes. */
-function table(text) {
+export function table(text) {
   const first = text.slice(0, text.indexOf("\n") >>> 0);
   const comma = [",", ";", "\t"].reduce((a, b) => (first.split(b).length > first.split(a).length ? b : a));
   const rows = [[""]];

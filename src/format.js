@@ -1,5 +1,11 @@
 import { LOCALE, CURRENCY } from "./config.js";
 
+/** Each currency's own format, made the first time it's needed. */
+const others = new Map();
+function moneyIn(currency) {
+  if (!others.has(currency)) others.set(currency, new Intl.NumberFormat(LOCALE, { style: "currency", currency }));
+  return others.get(currency);
+}
 const money = new Intl.NumberFormat(LOCALE, { style: "currency", currency: CURRENCY });
 const units = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 8 });
 const percent = new Intl.NumberFormat(LOCALE, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -12,8 +18,8 @@ const moment = {
 const stamp = new Intl.DateTimeFormat(LOCALE, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const sign = (n) => (n > 0 ? "+" : n < 0 ? "−" : "");
 
-export const formatMoney = (cents) => money.format(cents / 100);
-export const formatChange = (cents) => sign(cents) + formatMoney(Math.abs(cents));
+export const formatMoney = (cents, currency = CURRENCY) => (currency === CURRENCY ? money : moneyIn(currency)).format(cents / 100).replace("-", "−");
+export const formatChange = (cents, currency) => sign(cents) + formatMoney(Math.abs(cents), currency);
 export const formatUnits = (n) => units.format(n);
 export const formatPercent = (ratio) => sign(ratio) + percent.format(Math.abs(ratio));
 
@@ -43,6 +49,6 @@ export const formatTime = (seconds, range) => (moment[range] ?? day).format(new 
 export function moneyParts(cents) {
   const parts = money.formatToParts(cents / 100);
   const at = parts.findIndex((part) => part.type === "decimal");
-  const join = (list) => list.map((part) => part.value).join("");
+  const join = (list) => list.map((part) => part.value).join("").replace("-", "−");
   return at < 0 ? { main: join(parts), cents: "" } : { main: join(parts.slice(0, at)), cents: join(parts.slice(at)) };
 }

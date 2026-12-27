@@ -48,7 +48,7 @@
   --up: light-dark(oklch(0.46 0.105 158), oklch(0.82 0.13 158));
   --down: light-dark(oklch(0.5 0.165 22), oklch(0.77 0.125 22));
   /* One colour for each kind, told apart by people with colour blindness too. */
-  --share: #3a6fd8; --etf: #c2571a; --saving: #7a55d1; --deposit: #148a6b;
+  --share: #3a6fd8; --etf: #c2571a; --saving: #7a55d1; --deposit: #148a6b; --crypto: #b8860b; --other: #64748b;
   --focus: light-dark(oklch(0.5 0.15 262), oklch(0.78 0.1 262));
 
   --ease: cubic-bezier(0.2, 0, 0, 1);
@@ -160,6 +160,8 @@ body:has(.empty) .rosette { mask-image: linear-gradient(transparent 34%, #000 42
 [data-kind="etf"] { --kind: var(--etf); }
 [data-kind="saving"] { --kind: var(--saving); }
 [data-kind="deposit"] { --kind: var(--deposit); }
+[data-kind="crypto"] { --kind: var(--crypto); }
+[data-kind="other"] { --kind: var(--other); }
 
 /* Cells */
 .cells { display: grid; gap: 10px; }
@@ -386,6 +388,8 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .action .error { grid-column: 1 / -1; }
 .action .secondary { min-width: 96px; }
 .with-extra { position: relative; }
+.with-extra:has(.currency) input { padding-inline-end: 74px; }
+.currency { position: absolute; inset: 5px 5px 5px auto; width: 64px; min-height: 0; padding-inline: 8px; border: 0; border-radius: 10px; background: var(--well); font-size: 0.8125rem; font-weight: 600; text-align: center; }
 .with-extra:has(.link) input { padding-inline-end: 64px; }
 .choice :is(input, select) { padding-inline-end: 38px; text-overflow: ellipsis; }
 span.choice { position: relative; }
@@ -433,6 +437,15 @@ h3:focus { outline: none; }
 .rows { display: grid; gap: 10px; margin-bottom: 12px; }
 .below { margin-top: 10px; }
 .entries { margin: 0 -14px 14px; }
+.entries.apart { margin-top: 18px; }
+/* Every kind in the menu is wider than the smallest window, so it slides sideways there. */
+.dock .segments { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+@media (max-width: 520px) {
+  .dock { padding-inline: 12px; }
+  .dock .segments::after { content: none; }
+  .kinds label > span { padding-inline: 4px; font-size: 0.8125rem; }
+}
+@media (max-width: 380px) { .kinds label > span { padding-inline: 3px; font-size: 0.75rem; } }
 .update {
   min-height: 30px; padding-inline: 12px; margin-inline-end: 4px; border-radius: 15px; white-space: nowrap;
   background: var(--ink); color: var(--on-ink); font-size: 0.8125rem; font-weight: 600; transition: transform 150ms ease-out;

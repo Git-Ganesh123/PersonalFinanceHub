@@ -19,7 +19,7 @@ function arrive(...nodes) {
 const STEPS = [
   {
     title: "Add what you own",
-    text: "Press the plus for a share, ETF, savings account or term deposit. Pick a company from the list and its price fills in for you.",
+    text: "Press the plus for a share, ETF, crypto, savings, a term deposit, or anything else you own or owe. Pick a company from the list and its price fills in for you.",
     draw(art) {
       const plus = el("span", { class: "add glass" }, icons.add());
       const cells = [line("Shares", "$2,400"), line("Savings", "$1,150")];
@@ -58,7 +58,7 @@ const STEPS = [
   },
   {
     title: "Keep it up to date",
-    text: "Prices update every few minutes, or when you press the refresh button at the top. For savings, type the new balance or choose a transaction file from your bank, which never leaves this computer. Reminders and backups are in Settings.",
+    text: "Prices update every few minutes, or when you press the refresh button at the top. For savings, type the new balance or choose a transaction file from your bank, which never leaves this computer. Reminders, backups and a financial year summary are in Settings.",
     draw(art) {
       const cells = [line("Balance", "$1,150"), line("Balance", "$1,250", "up")];
       art.append(...cells);

@@ -31,6 +31,8 @@ export async function save(state) {
 /** Resolves to false when choosing where to save was cancelled. */
 export const saveBackup = (data, password, name) => invoke("backup_save", { data, password, name });
 export const openBackup = (file, password) => invoke("backup_open", { file, password });
+/** Saves a spreadsheet wherever you choose. False when that was cancelled. */
+export const saveSheet = (data, name) => invoke("sheet_save", { data, name });
 /** Moves a saved file that won't open out of the way. It isn't deleted. */
 export const setAside = () => invoke("set_aside");
 

@@ -1,15 +1,15 @@
-// Questions the hub asks when something needs an answer: a savings bonus about
-// to be missed, a share split, or a dividend that should have arrived. Only one
+// Questions the hub asks when something needs an answer: a price that got to
+// where you were waiting for it, a savings bonus about to be missed, a share split, or a dividend that should have arrived. Only one
 // shows at a time, and nothing shows when there's nothing to ask.
 
 import * as p from "./portfolio.js";
 import { el } from "./dom.js";
 import { field, readAll, form, NUMBER } from "./fields.js";
-import { formatMoney, formatDay, formatUnits } from "./format.js";
+import { formatMoney, formatPrice, formatDay, formatUnits } from "./format.js";
 import { dueBonus, answerBonus, monthInterest } from "./reminders.js";
 import { ruleFor } from "./rules.js";
 import { now, shown, commit, finish, unitWord } from "./app.js";
-import { showSheet } from "./sheets.js";
+import { showSheet, holdingSheet, watchSheet } from "./sheets.js";
 
 const card = (key, title, note, ...answers) =>
   el("section", { class: "cell ask", "data-move": `ask-${key}` },
@@ -19,7 +19,19 @@ const card = (key, title, note, ...answers) =>
 
 /** The next question, or null. `events` has the dividends and splits for each ticker. */
 export function nextQuestion(events) {
-  return bonusCard() ?? splitCard() ?? dividendCard(events);
+  return targetCard() ?? bonusCard() ?? splitCard() ?? dividendCard(events);
+}
+
+function targetCard() {
+  const item = p.toldTarget(now());
+  if (!item) return null;
+  const { id, name, price, currency, target } = item;
+  const seen = () => commit((s) => p.setTarget(s, id, null));
+  return card(`target-${id}`, `${name} reached ${formatPrice(target.price, currency)}.`, `That was on ${formatDay(target.hit)}. It’s ${formatPrice(price, currency)} now.`,
+    ["Show graph", async () => {
+      await seen();
+      (now().watch.some((w) => w.id === id) ? watchSheet : holdingSheet)(id);
+    }], ["OK", seen]);
 }
 
 function bonusCard() {
@@ -30,7 +42,7 @@ function bonusCard() {
   const answer = (choice, message) => () =>
     commit((s) => answerBonus(s, a.id, choice), message, (s) => p.restore(s, "savings", a));
   return card(`bonus-${a.id}`, `Have you earned ${a.account}’s bonus rate? You have until ${formatDay(by)}.`,
-    `${ruleFor(a).text}${atStake && !now().hidden ? ` Up to ${formatMoney(atStake)} of interest depends on it.` : ""}`,
+    `${ruleFor(a).text}${atStake && !now().hidden ? ` Up to ${formatMoney(atStake, a.currency)} of interest depends on it.` : ""}`,
     ["Yes", answer("yes", "Done until next month")], ["Not yet", answer("no", "I’ll ask again tomorrow")], ["Skip this month", answer("skip", "Skipped until next month")]);
 }
 

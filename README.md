@@ -4,7 +4,7 @@
 
 # Finance Hub
 
-Your shares, ETFs, savings and term deposits as one quiet number.<br>
+Everything you own and owe as one quiet number.<br>
 A private app for Mac and Windows, with no account and no login.
 
 [Build it](#build-your-own) · [How it stays private](#how-it-stays-private) · [Make it yours](#make-it-yours)
@@ -28,14 +28,19 @@ A private app for Mac and Windows, with no account and no login.
 
 ## What it does
 
-- **One total.** Open the app and there it is. Click Shares, ETFs, Savings or Term deposits to see what's inside.
-- **Your portfolio over time.** A graph under the total shows your shares and ETFs, together or apart. It marks each purchase and leaves money you put in out of the gain. The app also keeps one total a day, so you can switch to a graph of everything.
+- **One total.** Open the app and there it is. Click Shares, ETFs, Crypto, Savings, Term deposits or Other to see what's inside.
+- **Your portfolio over time.** A graph under the total shows your shares and ETFs, together or apart. It marks each purchase and leaves money you put in out of the gain. The app also keeps one total a day, so you can switch to a graph of everything, and you can type in totals from before you had it.
 - **Today's movers, a watchlist and a goal.** See what moved most, follow shares before you buy them, and watch the total fill up towards the amount you're aiming for.
 - **Live prices and graphs.** Pick a company by name and its price keeps itself up to date, or press refresh to check right now. Graphs cover a day, a week, a month, a year, 5 years or any length you choose.
+- **Everything else you own or owe.** Add super, property, cash, a car or a loan. Loans come off the total.
+- **Money in other currencies.** Savings, term deposits, cash and loans can each be in their own currency, converted at the current rate.
+- **Price alerts.** Pick a price for a share, ETF or coin, and the app tells you when it gets there.
+- **Trades from your broker.** Import the CSV file your broker lets you download. You check what it found before anything is added, and trades already there are left out.
+- **A financial year on one page.** Sales, dividends and term deposit interest, ready to save as a spreadsheet. You can save everything else as one too.
 - **Term deposit predictions.** Slide to any day before maturity to see what the deposit will have grown to.
 - **Dividends and share splits.** The app asks “Did you get this dividend?” and adds it to your gain when you say yes. When a company splits its shares, your count follows.
 - **A comparison with your own savings.** Once you’ve held something for 30 days, see what the same money would have made in your best savings account.
-- **Profit and loss.** Record a sale and see what it made or lost, for each one and overall.
+- **Profit and loss.** Record a sale and see what it made or lost, for each one and overall, with brokerage counted. After a year, each holding shows its return a year.
 - **Savings from about 100 Australian banks.** Pick the bank and the account. Update the balance by typing it, or from the transaction file your bank lets you download. Some accounts show what they ask for each month to earn the bonus rate, and the app checks with you in the last week of the month.
 - **Reminders you answer with one click** (Mac and Windows). “Did you put $20 into your saver?” Yes adds it, No asks again tomorrow. Others warn you when a term deposit is about to end or a price moves sharply. All are off until you turn them on.
 - **A backup only you can open.** Save everything to one file, locked with a password, and open it on another computer.
@@ -49,7 +54,8 @@ A private app for Mac and Windows, with no account and no login.
 | **Where your numbers live** | In one file on your computer, encrypted with XChaCha20-Poly1305. The key is random and sits in your system keychain (Keychain on a Mac, Credential Manager on Windows). |
 | **What goes online** | Price lookups to Yahoo Finance, and a check with GitHub for a newer version. Price lookups carry a ticker, a currency pair, or what you type in the company search. How much you own is never sent. |
 | **Backups** | Made only when you ask, and saved where you choose. The file is encrypted with a key made from your password by Argon2id. |
-| **Files from your bank** | Read on your computer for the latest balance, which you check before saving. The file isn’t kept or sent. |
+| **Files from your bank or broker** | Read on your computer, and you check what was found before saving. The file isn’t kept or sent. Importing trades looks up the price of each ticker in it. |
+| **Spreadsheets** | Made only when you ask. They aren’t locked, so anyone with the file can read it. |
 | **What it asks for** | No name, email, bank login or account. There are no analytics. |
 
 Yahoo can still see which tickers your internet address looks up. Anyone using your computer while you're signed in can open the app, so lock your screen when you walk away.
@@ -75,7 +81,7 @@ While you're changing things, use `npm run dev` to run it and `npm test` to chec
 
 | To change | Edit |
 |---|---|
-| Currency and number format | [`src/config.js`](src/config.js) |
+| Currency, number format and financial year | [`src/config.js`](src/config.js) |
 | Colours, light and dark | The top of [`src/style.css`](src/style.css) |
 | How anything is worked out | [`src/portfolio.js`](src/portfolio.js) |
 | Where prices come from | [`src-tauri/src/market.rs`](src-tauri/src/market.rs) |
@@ -100,7 +106,7 @@ The Apple secrets for signing and notarising are listed in [`release.yml`](.gith
 - Yahoo's price service is free but unofficial. Prices can run late, often by 20 minutes on the ASX, and the service could change. If it stops answering, the app keeps the last prices it had.
 - Overseas shares are converted at the current exchange rate. Give the date you bought and what you paid is converted at that day’s rate.
 - Sales stay in the file so profit and loss can add up. It uses your average cost, which may not match the method you use for tax.
-- Price alerts need the app running. With them on, closing the window leaves it running. The other reminders are handed to your computer and arrive anyway, though Windows drops one if the computer is off when it's due.
+- Price alerts need the app running. While you’re waiting for one, closing the window leaves it running. The other reminders are handed to your computer and arrive anyway, though Windows drops one if the computer is off when it's due.
 - On Windows, the first time you open the installer it may say "Windows protected your PC", because it isn't signed. Press **More info**, then **Run anyway**.
 - The desktop shows softly through the window on a Mac and on Windows 11. On Windows 10 the window is solid.
 - Bank names, account names and bonus rules were collected in December 2026 and will drift. Check the rules with your bank.
@@ -110,6 +116,9 @@ The Apple secrets for signing and notarising are listed in [`release.yml`](.gith
 - Australia's capital gains tax [changes on 1 July 2027](https://www.legislation.gov.au/C2026A00049), when what your shares were worth just before that day starts to matter. Opened after that, the app saves the 30 June 2027 price of each live-priced holding. Check it with a tax agent before you rely on it.
 - Typed something wrong? Open it and press Edit or Delete. That isn't a sale, so profit and loss stays as it was, and Undo brings it back.
 - Buying more of something merges it with what you hold. Selling part of it keeps your average cost.
+- The financial year page matches each sale to what you bought first, which can differ from Profit and loss. Dividend dates are estimated from the ex-dividend date. It leaves out savings interest and franking credits, and term deposits you’ve deleted.
+- Trades from before a share split are counted in today’s shares when you import them. A sale is left out if the file doesn’t show you buying that many.
+- The graph of everything keeps each total until the next one, and uses the total as it was that day, not today’s exchange rates.
 - Term deposits use simple interest over the actual days, on a 365-day year, paid at maturity. A deposit counts as the amount you put in until the day it matures. Your bank's figure may differ slightly.
 - The key never leaves your keychain, so copying the file to another computer won't open it there. Use a backup for that. A forgotten backup password can't be reset.
 - Nothing here is financial or tax advice.

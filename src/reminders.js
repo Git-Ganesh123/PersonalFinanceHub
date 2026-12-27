@@ -25,7 +25,7 @@ export function topUpDays({ every, start }, count = AHEAD, today = toDay()) {
   return days;
 }
 
-export const topUpQuestion = (account, amount) => `Did you put ${amount ? formatMoney(amount) : "money"} into ${account}?`;
+export const topUpQuestion = (account, amount, currency) => `Did you put ${amount ? formatMoney(amount, currency) : "money"} into ${account}?`;
 
 /** The account's top-up that's waiting for a yes or no, as the day it was due, or null. */
 export function dueTopUp({ topUp }, today = toDay()) {
@@ -87,7 +87,7 @@ export function plan(state, now = new Date()) {
       const { amount, again, answered } = a.topUp;
       const days = topUpDays(a.topUp, AHEAD, today).filter((day) => day > (answered ?? ""));
       const kind = amount ? "topup" : "topup-open";
-      for (const day of new Set(again >= today ? [again, ...days] : days)) add(kind, a.id, day, `${a.bank} savings`, topUpQuestion(a.account, amount));
+      for (const day of new Set(again >= today ? [again, ...days] : days)) add(kind, a.id, day, `${a.bank} savings`, topUpQuestion(a.account, amount, a.currency));
     }
   }
   if (state.alerts.bonus) {
