@@ -6,7 +6,7 @@ import * as store from "./store.js";
 import { CURRENCY } from "./config.js";
 import { el } from "./dom.js";
 import { facts, selectField } from "./fields.js";
-import { formatMoney, formatUnits } from "./format.js";
+import { formatMoney, formatDay, formatUnits } from "./format.js";
 import { now, shown, finish, unitWord } from "./app.js";
 import { showSheet, sheetError } from "./sheets.js";
 import { readTrades, tickersFor, evenTrade, addTrades, everythingRows, yearRows, toCsv } from "./trades.js";
@@ -154,7 +154,9 @@ export function yearSheet() {
         ["Dividends, estimated", amount(found.paid)],
         ["Term deposit interest", amount(found.earned)],
       ),
-      el("p", { class: "said" }, "Each sale is matched to what you bought first, so it can differ from Profit and loss. Savings interest and franking credits aren’t here: use your bank’s and share registry’s statements."
+      ...now().closed.filter((d) => found.interest.some(({ deposit }) => deposit.id === d.id)).map((d) =>
+        el("button", { class: "secondary wide", type: "button", onclick: () => finish((s) => p.reopenDeposit(s, d), `${d.bank} is back in your term deposits`, null, "deposit") }, `Put back ${d.bank}, ended ${formatDay(d.end)}`)),
+      el("p", { class: "said apart" }, "Each sale is matched to what you bought first, so it can differ from Profit and loss. Savings interest and franking credits aren’t here: use your bank’s and share registry’s statements."
         + (found.undated ? " Some purchases have no date, so how long you held them isn’t known." : "")
         + (chosen >= 2028 && CURRENCY === "AUD" ? " The capital gains tax rules changed on 1 July 2027, so check these with a tax agent." : "")),
       store.canSave ? el("button", { class: "secondary wide", type: "button",

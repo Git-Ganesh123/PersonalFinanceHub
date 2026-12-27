@@ -6,6 +6,7 @@ import { formatDay } from "./format.js";
 export const VERSION = 4;
 export const EMPTY = {
   version: VERSION, hidden: false, theme: null, holdings: [], savings: [], deposits: [],
+  closed: [], // term deposits you took out, kept because their interest still counts for tax
   others: [], // anything else you own or owe, as { id, type, name, amount in cents, day }
   watch: [], goal: null, // shares you follow but don't own, and a total to aim for in cents
   // The total at the end of each day the app was open, as { "YYYY-MM-DD": cents }, and what the graph shows:
@@ -13,8 +14,9 @@ export const EMPTY = {
   // `earlier` holds totals you typed in, from before there was an app to keep them.
   past: {}, earlier: {}, graph: "shares",
   // `moves` is the percent that counts as a big one, or false. `told` is the day of each ticker's last alert.
-  alerts: { moves: false, deposits: false, savings: false, bonus: false }, told: {},
+  alerts: { moves: false, deposits: false, savings: false, bonus: false, checkIn: false }, told: {},
   backedUp: null, // the day of the last backup file
+  checkIn: null, // the last monthly check-in, as { month: "YYYY-MM", day }
 };
 
 export const KINDS = [
@@ -418,7 +420,7 @@ export function openDeposit(state, { bank, amount, rate, months, start, id = new
 
 /** Corrects a deposit, given the same things as opening one. */
 export const changeDeposit = (state, id, deposit) =>
-  restore(state, "deposits", openDeposit(EMPTY, { ...deposit, id }).deposits[0]);
+  ({ ...state, deposits: state.deposits.map((d) => (d.id === id ? { ...openDeposit(EMPTY, { ...deposit, id }).deposits[0], ...(d.terms ? { terms: d.terms } : {}) } : d)) });
 
 /** Terms are whole months, but only their last day is kept. */
 export function monthsOf(d) {
@@ -444,6 +446,62 @@ export function depositOn(d, day) {
 /** Interest counts only once it's earned: the day the term ends. */
 export const depositValue = (d, today = toDay()) =>
   isMatured(d, today) ? depositAtMaturity(d) : d.amount;
+
+/* When a term ends, most banks start another by themselves at that day's rate,
+   and give you 7 days to change your mind, counting the day it ended. */
+
+const GRACE = 7;
+/** The last day to move a deposit that renewed on `day`, at most banks. */
+export const lastMoveDay = (day) => addDays(day, GRACE - 1);
+
+/** A renewed deposit, still inside the days when moving it is usually free. */
+export const canStillMove = (d, today = toDay()) => Boolean(d.terms?.length) && d.start <= today && today <= lastMoveDay(d.start);
+
+/** Starts the next term on the day the last one ended. `terms` keeps the ones before. */
+export function renewDeposit(state, id, { amount, rate, months }) {
+  return { ...state, deposits: state.deposits.map((d) => {
+    if (d.id !== id) return d;
+    const { terms = [], askAgain, kept, ...old } = d;
+    const { amount: put, start, end, rate: paid } = old;
+    return { ...old, amount: cents(amount), rate, start: end, end: addMonths(end, months), terms: [...terms, { amount: put, rate: paid, start, end }] };
+  }) };
+}
+
+const lastTerm = ({ terms, askAgain, kept, ...d }) => ({ ...d, ...terms.at(-1), ...(terms.length > 1 ? { terms: terms.slice(0, -1) } : {}) });
+/** Goes back to the term before, for a renewal that was recorded by mistake. */
+export const undoRenewal = (state, id) => ({ ...state, deposits: state.deposits.map((d) => (d.id === id && d.terms?.length ? lastTerm(d) : d)) });
+
+/** Takes a deposit out of the total but keeps its interest. One moved just after it renewed never earned that new term's. */
+export function closeDeposit(state, id, today = toDay()) {
+  const d = state.deposits.find((item) => item.id === id);
+  const closed = !isMatured(d, today) && d.terms?.length ? lastTerm(d) : d;
+  return { ...state, deposits: state.deposits.filter((item) => item !== d), closed: [...state.closed, closed] };
+}
+/** Puts back one you took out, so it can be corrected or deleted like any other. */
+export function reopenDeposit(state, deposit) {
+  return { ...restore(state, "deposits", deposit), closed: state.closed.filter(({ id }) => id !== deposit.id) };
+}
+/** Every term that has run to its end, whether the deposit went on or was taken out. */
+export const endedTerms = (state, today = toDay()) => [...state.deposits, ...state.closed].flatMap((d) =>
+  [...(d.terms ?? []).map((term) => ({ ...d, ...term })), ...(isMatured(d, today) ? [d] : [])]);
+
+/** What the new rate changes over the term, in cents, against the rate before. Below zero is a loss. */
+export function renewalChange(d) {
+  const before = d.terms?.at(-1);
+  return before ? depositInterest(d) - depositInterest({ ...d, rate: before.rate }) : 0;
+}
+
+const changeDepositBy = (state, id, change) => ({ ...state, deposits: state.deposits.map((d) => (d.id === id ? { ...d, ...change } : d)) });
+export const askRenewalLater = (state, id, day) => changeDepositBy(state, id, { askAgain: day });
+export const keepRenewal = (state, id) => changeDepositBy(state, id, { kept: true });
+
+/** The next deposit to ask about: one that has ended, or one that renewed at a lower rate and can still be moved. */
+export function dueRenewal(state, today = toDay()) {
+  const ended = state.deposits.find((d) => isMatured(d, today) && !(d.askAgain > today));
+  if (ended) return { deposit: ended, renewed: false };
+  const worse = state.deposits.find((d) => canStillMove(d, today) && !d.kept && renewalChange(d) < 0);
+  return worse ? { deposit: worse, renewed: true } : null;
+}
 
 /* Savings accounts */
 
@@ -486,6 +544,10 @@ export const otherValue = (item) => homeValue(item, isOwed(item) ? -item.amount 
 export function openOther(state, { type, name, amount, day = toDay(), id = newId(), ...money }) {
   return { ...state, others: [...state.others, { id, type, name: name.trim(), amount: cents(amount), day, ...inCurrency(money) }] };
 }
+
+/** `amount` is in dollars, and right today even if it hasn't changed. */
+export const setOther = (state, id, amount, day = toDay()) =>
+  ({ ...state, others: state.others.map((item) => (item.id === id ? { ...item, amount: cents(amount), day } : item)) });
 
 /** Corrects one. The day of its amount changes only when the amount does. */
 export const changeOther = (state, id, { type, name, amount, day = toDay(), ...money }) => ({

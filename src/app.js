@@ -9,6 +9,8 @@ import { settingsSheet, updateSheet, lookForUpdate } from "./settings.js";
 import { chart, spark } from "./chart.js";
 import { nextQuestion } from "./asks.js";
 import { openBackup } from "./backup.js";
+import { checkInSheet } from "./checkin.js";
+import { needSheet } from "./need.js";
 import { CURRENCY } from "./config.js";
 import { timeline, everything, sinceFirst } from "./timeline.js";
 import { yearSheet } from "./files.js";
@@ -98,6 +100,7 @@ function render() {
   const dark = isDark();
   setIcon($("theme"), dark ? icons.sun() : icons.moon(), dark ? "Use light mode" : "Use dark mode");
 
+  $("need").hidden = !kinds.length;
   $("refresh").hidden = !tickers().length && !p.currenciesOf(state).length;
   renderOverTime();
   renderMix(kinds, totals);
@@ -472,6 +475,7 @@ async function takeAnswers() {
     // The hub may have been answered first, and a yes must never count twice.
     if (account && action !== "open" && day > (account.topUp?.answered ?? "")) await settle(item, action);
     else if (action === "open" && kind === "deposit") depositSheet(item);
+    else if (action === "open" && kind === "checkin") checkInSheet(events);
     else if (action === "open" && kind === "bonus") savingSheet(item);
     else if (action === "yes" && kind === "bonus") await commit((s) => answerBonus(s, item, "yes", day), "Bonus done for the month");
     else if (action === "open" && kind === "move") holdingSheet(item);
@@ -585,6 +589,7 @@ setIcon($("settings"), icons.settings(), "Settings");
 setIcon($("refresh"), icons.refresh(), "Refresh prices");
 setIcon($("help"), icons.help(), "How to use Finance Hub");
 $("refresh").onclick = refreshNow;
+$("need").onclick = needSheet;
 $("help").onclick = () => guide();
 $("settings").onclick = () => settingsSheet();
 $("update").onclick = () => updateSheet();

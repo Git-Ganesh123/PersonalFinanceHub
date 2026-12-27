@@ -19,13 +19,13 @@ test("each kind of reminder has its own switch", () => {
   };
   assert.deepEqual(plan(state, morning), []);
   const deposits = plan({ ...state, alerts: { ...EMPTY.alerts, deposits: true } }, morning);
-  assert.deepEqual(deposits.map((r) => [r.month, r.day]), [[12, 24], [12, 31]]);
+  assert.deepEqual(deposits.map((r) => [r.month, r.day]), [[12, 24], [12, 31], [1, 4]]);
   const both = plan({ ...state, alerts: { ...EMPTY.alerts, deposits: true, savings: true } }, morning);
-  assert.equal(both.length, 10);
+  assert.equal(both.length, 11);
   assert.match(both.find((r) => r.id.includes(":s:")).body, /Did you put \$10\.00 into Saver\?/);
   assert.ok(!JSON.stringify(both).includes("9,876"), "a balance never shows");
   assert.equal(new Set(both.map((r) => r.id)).size, both.length);
-  assert.equal(plan({ ...state, alerts: { ...EMPTY.alerts, deposits: true } }, new Date(2026, 11, 24, 10)).length, 1);
+  assert.equal(plan({ ...state, alerts: { ...EMPTY.alerts, deposits: true } }, new Date(2026, 11, 24, 10)).length, 2);
 });
 
 test("a big move is told once a day", () => {

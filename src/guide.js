@@ -58,7 +58,7 @@ const STEPS = [
   },
   {
     title: "Keep it up to date",
-    text: "Prices update every few minutes, or when you press the refresh button at the top. For savings, type the new balance or choose a transaction file from your bank, which never leaves this computer. Reminders, backups and a financial year summary are in Settings.",
+    text: "Prices update every few minutes, or when you press the refresh button at the top. For savings, type the new balance or choose a transaction file from your bank, which never leaves this computer. Once a month, a short check-in asks for anything else it needs. Reminders, backups and a financial year summary are in Settings.",
     draw(art) {
       const cells = [line("Balance", "$1,150"), line("Balance", "$1,250", "up")];
       art.append(...cells);

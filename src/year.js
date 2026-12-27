@@ -2,7 +2,7 @@
 // that came in. No screen code.
 
 import { YEAR_START } from "./config.js";
-import { addDays, addMonths, dayOf, depositInterest, evened, homeValue, isMatured, toDay } from "./portfolio.js";
+import { addDays, addMonths, dayOf, depositInterest, endedTerms, evened, homeValue, toDay } from "./portfolio.js";
 
 const sum = (list, fn) => list.reduce((total, item) => total + fn(item), 0);
 
@@ -58,7 +58,7 @@ const everything = (state, today) => ({
   sales: state.holdings.flatMap(parcels),
   dividends: state.holdings.flatMap((holding) => Object.entries(holding.dividends ?? {}).filter(([, amount]) => amount)
     .map(([day, amount]) => ({ holding, day: countsOn(holding, day), amount }))),
-  interest: state.deposits.filter((d) => isMatured(d, today) && d.rate).map((deposit) => ({ deposit, day: deposit.end, amount: homeValue(deposit, depositInterest(deposit)) })),
+  interest: endedTerms(state, today).filter((d) => d.rate).map((deposit) => ({ deposit, day: deposit.end, amount: homeValue(deposit, depositInterest(deposit)) })),
 });
 
 /** The years with something in them, and always this one, latest first. */

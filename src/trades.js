@@ -169,6 +169,8 @@ export function everythingRows(state) {
   return [HEADINGS, ...trades, ...dividends,
     ...state.savings.map((a) => [label.saving, "Balance", `${a.bank}, ${a.account}`, "", a.day, "", "", "", dollars(a.amount), a.currency ?? CURRENCY]),
     ...state.deposits.map((d) => [label.deposit, "Deposit", `${d.bank}, ${d.rate}% until ${d.end}`, "", d.start, "", "", "", dollars(d.amount), d.currency ?? CURRENCY]),
+    ...p.endedTerms({ ...state, deposits: state.deposits.filter((d) => d.terms) }).filter((d) => !state.deposits.includes(d))
+      .map((d) => [label.deposit, "Ended deposit", `${d.bank}, ${d.rate}% until ${d.end}`, "", d.start, "", "", "", dollars(d.amount), d.currency ?? CURRENCY]),
     ...state.others.map((o) => [label.other, p.isOwed(o) ? "Owed" : "Worth", o.name || p.otherName(o), "", o.day, "", "", "", dollars(p.isOwed(o) ? -o.amount : o.amount), o.currency ?? CURRENCY])];
 }
 

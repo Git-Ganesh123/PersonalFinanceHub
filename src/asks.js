@@ -1,17 +1,19 @@
-// Questions the hub asks when something needs an answer: a price that got to
-// where you were waiting for it, a savings bonus about to be missed, a share split, or a dividend that should have arrived. Only one
-// shows at a time, and nothing shows when there's nothing to ask.
+// Questions the hub asks when something can't wait for the monthly check-in: a
+// price that got to where you were waiting for it, a share split, a term deposit that ended or renewed at a lower rate, or a bonus
+// rate you said you hadn't earned yet. The check-in's own card is here too. Only
+// one shows at a time, and nothing shows when there's nothing to ask.
 
 import * as p from "./portfolio.js";
 import { el } from "./dom.js";
 import { field, readAll, form, NUMBER } from "./fields.js";
 import { formatMoney, formatPrice, formatDay, formatUnits } from "./format.js";
-import { dueBonus, answerBonus, monthInterest } from "./reminders.js";
+import { dueBonus, dueCheckIn, answerBonus, monthInterest } from "./reminders.js";
 import { ruleFor } from "./rules.js";
 import { now, shown, commit, finish, unitWord } from "./app.js";
-import { showSheet, holdingSheet, watchSheet } from "./sheets.js";
+import { showSheet, renewSheet, holdingSheet, watchSheet } from "./sheets.js";
+import { checkInCount, checkInSheet } from "./checkin.js";
 
-const card = (key, title, note, ...answers) =>
+export const card = (key, title, note, ...answers) =>
   el("section", { class: "cell ask", "data-move": `ask-${key}` },
     el("div", {}, el("p", {}, title), note ? el("p", { class: "note" }, note) : null),
     el("div", { class: "answers" }, answers.map(([label, onclick], i) =>
@@ -19,7 +21,32 @@ const card = (key, title, note, ...answers) =>
 
 /** The next question, or null. `events` has the dividends and splits for each ticker. */
 export function nextQuestion(events) {
-  return targetCard() ?? bonusCard() ?? splitCard() ?? dividendCard(events);
+  return targetCard() ?? splitCard() ?? renewalCard() ?? checkInCard(events) ?? bonusCard();
+}
+
+function checkInCard(events) {
+  const count = dueCheckIn(now()) && checkInCount(events);
+  if (!count) return null;
+  return card("checkin", "Your monthly check-in is ready.",
+    `${count === 1 ? "One quick question" : `${count} quick questions`}, then you’re done until next month.`, ["Start", () => checkInSheet(events)]);
+}
+
+function renewalCard() {
+  const due = p.dueRenewal(now());
+  if (!due) return null;
+  const { deposit: d, renewed } = due;
+  const gone = ["I took it out", () => commit((s) => p.closeDeposit(s, d.id), `${d.bank} taken out. Update the account it went to.`, (s) => p.reopenDeposit(s, d))];
+  if (renewed) {
+    const less = now().hidden ? "" : ` That’s about ${formatMoney(-p.renewalChange(d), d.currency)} less by ${formatDay(d.end)}.`;
+    return card(`renewal-${d.id}`, `Your ${d.bank} term deposit now pays ${d.rate}%, down from ${d.terms.at(-1).rate}%.${less}`,
+      `Most banks let you move it for free until ${formatDay(p.lastMoveDay(d.start))}.`,
+      ["Keep it", () => commit((s) => p.keepRenewal(s, d.id), "Kept", (s) => p.restore(s, "deposits", d))], gone);
+  }
+  const until = p.lastMoveDay(d.end);
+  return card(`renewal-${d.id}`, `Did your ${d.bank} term deposit renew by itself?`,
+    `It ended on ${formatDay(d.end)}.${p.toDay() <= until ? ` If it renewed, most banks let you move it for free until ${formatDay(until)}.` : ""}`,
+    ["It renewed", () => renewSheet(d.id)], gone,
+    ["Ask tomorrow", () => commit((s) => p.askRenewalLater(s, d.id, p.addDays(p.toDay(), 1)), "I’ll ask again tomorrow", (s) => p.restore(s, "deposits", d))]);
 }
 
 function targetCard() {
@@ -59,21 +86,6 @@ function splitCard() {
   return card(`split-${h.id}`, `${h.name} turned ${splitWords(h, trade)}.`,
     now().hidden ? "Your count was updated to match." : `So you now have ${formatUnits(h.units)} ${unitWord(h)}.`,
     ["That’s right", answer(true)], ["That’s wrong", answer(false, `${h.name} is back to how it was`)]);
-}
-
-function dividendCard(events) {
-  const [due] = p.dueDividends(now(), events);
-  if (!due) return null;
-  const { holding: h, list, total } = due;
-  const many = list.length > 1;
-  const answer = (choice, message) => () => commit((s) => (choice === "later" ? p.askDividendsLater(s, h.id, p.addDays(p.toDay(), 7))
-    : p.setDividends(s, h.id, Object.fromEntries(list.map(([day, cents]) => [day, choice === "yes" ? cents : 0])))),
-  message, (s) => p.restore(s, "holdings", h));
-  const about = now().hidden ? "" : ` of about ${formatMoney(total)}`;
-  return card(`dividend-${h.id}`,
-    many ? `Did you get ${list.length} dividends${about} from ${h.name}?` : `Did you get a dividend${about} from ${h.name}?`,
-    many ? `They go back to ${formatDay(list[0][0])}.` : null,
-    ["Yes", answer("yes", many ? "Dividends added" : "Dividend added")], ["Not yet", answer("later", "I’ll ask again in a week")], ["No", answer("no", many ? "Dividends left out" : "Dividend left out")]);
 }
 
 /** Every dividend you said you got, to correct against a statement. */
